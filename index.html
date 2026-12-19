@@ -1971,7 +1971,7 @@ if(!noCoinMode){
  saveProfile()
 }
 elStore('mult').textContent='×'+scoreFactor;
-fillCourse();running=true;fpsFrames=0;lastHudFPS=0;hudFPS.textContent="-- FPS";document.body.classList.toggle("noCoinMode",noCoinMode);noCoinStart=noCoinMode?performance.now():null;noCoinStop=null;noCoinLabel.textContent="NO COIN";noCoinTimer.classList.remove("stopped");updateNoCoin(noCoinStart);offset=0;music.currentTime=0;updateHeartbeat();playMusic();menu.style.display='none';last=performance.now()}document.querySelector('#play').onclick=()=>{if(validRankName(hubData.name)&&hubData.worldEnabled){prepareCoinAudio();chooseStart()}else showHub('start');};function action(k){if(!running||dying||paused)return;if(k==='left')lane=Math.max(0,lane-1);if(k==='right')lane=Math.min(2,lane+1);if(k==='up'&&jet<=0){
+fillCourse();running=true;fpsFrames=0;lastHudFPS=0;hudFPS.textContent="-- FPS";document.body.classList.toggle("noCoinMode",noCoinMode);noCoinStart=noCoinMode?performance.now():null;noCoinStop=null;noCoinLabel.textContent="NO COIN";noCoinTimer.classList.remove("stopped");updateNoCoin(noCoinStart);offset=0;music.currentTime=0;updateHeartbeat();playMusic();menu.style.display='none';last=performance.now()}document.querySelector('#play').onclick=()=>{startWithSavedName();};function action(k){if(!running||dying||paused)return;if(k==='left')lane=Math.max(0,lane-1);if(k==='right')lane=Math.min(2,lane+1);if(k==='up'&&jet<=0){
  const double=boots<=0&&ridingBoard()&&equipped()===1;
  if(grounded||coyote>0)launch();
  else if(double&&extraJump){
@@ -2452,11 +2452,93 @@ renderMobileCoins();r.render(scene,cam)}}requestAnimationFrame(loop);setInterval
 
 const readLocal=(k,d)=>{try{return JSON.parse(localStorage.getItem('pessoal-1m:'+k))??d}catch{return d}};
 const writeLocal=(k,v)=>{try{localStorage.setItem('pessoal-1m:'+k,JSON.stringify(v))}catch{}};
-let hubData=readLocal('rursh-hub-v1',{name:'',runs:0,coins:0,best:0,noCoin:0,day:'',daily:{runs:0,coins:0,best:0,claimed:[]}});
+const defaultHub={name:'',runs:0,coins:0,best:0,noCoin:0,day:'',daily:{runs:0,coins:0,best:0,claimed:[]}};
+let hubData={...defaultHub,...readLocal('rursh-hub-v1',{})};
 const dayKey=()=>new Date().toLocaleDateString('en-CA');
 function daily(){if(hubData.day!==dayKey()){hubData.day=dayKey();hubData.daily={runs:0,coins:0,best:0,claimed:[]};persistHub()}return hubData.daily}
 function validRankName(name){const n=String(name||'').trim();return /[^\s\u200B-\u200F\u2060]/u.test(n)&&n.length<=20&&!/^(visitante|jogador)$/i.test(n)}
 function persistHub(){writeLocal('rursh-hub-v1',hubData)}
+// Stable browser profile independent of the game build and both ranking modes.
+const playerNameKey='subway-rursh-player-name-v1';
+let nameDbPromise;
+function openNameDb(){
+ if(!nameDbPromise)nameDbPromise=new Promise(resolve=>{
+  try{
+   const req=indexedDB.open('subway-rursh-profile',1);
+   req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('profile'))req.result.createObjectStore('profile')};
+   req.onsuccess=()=>resolve(req.result);
+   req.onerror=req.onblocked=()=>resolve(null);
+  }catch{resolve(null)}
+ });
+ return nameDbPromise;
+}
+function nameDbRead(){
+ return openNameDb().then(db=>new Promise(resolve=>{
+  if(!db){resolve('');return}
+  try{
+   const req=db.transaction('profile','readonly').objectStore('profile').get('name');
+   req.onsuccess=()=>resolve(req.result||'');req.onerror=()=>resolve('');
+  }catch{resolve('')}
+ })).catch(()=>'');
+}
+function nameDbWrite(name){
+ return openNameDb().then(db=>new Promise(resolve=>{
+  if(!db){resolve(false);return}
+  try{
+   const tx=db.transaction('profile','readwrite');
+   tx.oncomplete=()=>resolve(true);tx.onerror=tx.onabort=()=>resolve(false);
+   tx.objectStore('profile').put(name,'name');
+  }catch{resolve(false)}
+ })).catch(()=>false);
+}
+function readStoredName(){
+ try{
+  const name=localStorage.getItem(playerNameKey);
+  if(validRankName(name))return name.trim();
+ }catch{}
+ if(validRankName(hubData.name))return String(hubData.name).trim();
+ // Import a name from versions that used the unprefixed profile.
+ try{
+  const previous=JSON.parse(localStorage.getItem('rursh-hub-v1')||'null');
+  if(validRankName(previous?.name))return String(previous.name).trim();
+ }catch{}
+ return '';
+}
+function rememberPlayerName(name){
+ name=String(name||'').trim();
+ if(!validRankName(name))return false;
+ hubData.name=name;hubData.worldEnabled=true;
+ let saved=false;
+ try{localStorage.setItem(playerNameKey,name);saved=localStorage.getItem(playerNameKey)===name}catch{}
+ persistHub();
+ // Independent backup for browsers where localStorage is unavailable.
+ nameDbWrite(name);
+ return saved;
+}
+let knownPlayerName=readStoredName();
+let nameReady=knownPlayerName?Promise.resolve(knownPlayerName):nameDbRead().then(name=>{
+ if(!knownPlayerName&&validRankName(name)){
+  knownPlayerName=String(name).trim();rememberPlayerName(knownPlayerName);
+ }
+ return knownPlayerName;
+});
+if(knownPlayerName)rememberPlayerName(knownPlayerName);
+let checkingName=false;
+async function startWithSavedName(){
+ if(checkingName||running||startChoice.open)return;
+ const immediate=readStoredName()||knownPlayerName;
+ if(immediate){
+  knownPlayerName=immediate;rememberPlayerName(immediate);
+  prepareCoinAudio();chooseStart();return;
+ }
+ // Allow the IndexedDB backup to load on entry, without blocking play indefinitely.
+ checkingName=true;const button=document.querySelector('#play');button.disabled=true;
+ try{
+  const name=await Promise.race([nameReady,new Promise(resolve=>setTimeout(()=>resolve(''),1600))]);
+  if(validRankName(name)){rememberPlayerName(name);prepareCoinAudio();chooseStart()}
+  else showHub('start');
+ }finally{checkingName=false;button.disabled=false}
+}
 function rankKey(n){return n?'rursh-nocoin-v1':'rursh-ranking-v1'}
 function rankCollection(n){return n?'rankingNoCoin':'ranking'}
 function recordRun(){
@@ -2490,7 +2572,15 @@ function line(t){let p=document.createElement('p');p.textContent=t;hc.append(p)}
 function btn(t,fn,disabled=false){let b=document.createElement('button');b.textContent=t;b.disabled=disabled;b.onclick=fn;hc.append(b)}
 
 let worldConnection;
-function connectWorld(){return worldConnection??=(async()=>{const base='https://www.gstatic.com/firebasejs/13.5.1/';const [a,b,c]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);const app=a.initializeApp({apiKey:'AIzaSyDe3S_D03DaS3hIAylK2_RrMj-zWQehHcU',authDomain:'subway-rursher.firebaseapp.com',projectId:'subway-rursher',storageBucket:'subway-rursher.firebasestorage.app',messagingSenderId:'1041908258185',appId:'1:1041908258185:web:b35678c19f41f2279abd58'});const auth=b.getAuth(app);await auth.authStateReady();const user=auth.currentUser||(await b.signInAnonymously(auth)).user;return {db:c.getFirestore(app),c,user};})().catch(e=>{worldConnection=undefined;throw e});}
+function connectWorld(){return worldConnection??=(async()=>{async function modules(version){
+ const base='https://www.gstatic.com/firebasejs/'+version+'/';
+ return Promise.all(['app','auth','firestore'].map(name=>import(base+'firebase-'+name+'.js')))
+}
+let timer;
+const primary=modules('11.10.0');
+const fallback=new Promise(resolve=>{timer=setTimeout(resolve,2000);primary.catch(resolve)}).then(()=>modules('13.5.1'));
+const [a,b,c]=await Promise.any([primary,fallback]).catch(()=>{throw Error('sdk')}).finally(()=>clearTimeout(timer));
+const app=a.initializeApp({apiKey:'AIzaSyDe3S_D03DaS3hIAylK2_RrMj-zWQehHcU',authDomain:'subway-rursher.firebaseapp.com',projectId:'subway-rursher',storageBucket:'subway-rursher.firebasestorage.app',messagingSenderId:'1041908258185',appId:'1:1041908258185:web:b35678c19f41f2279abd58'});const auth=b.getAuth(app);await auth.authStateReady();const user=auth.currentUser||(await b.signInAnonymously(auth)).user;return {db:c.getFirestore(app),c,user};})().catch(e=>{worldConnection=undefined;throw e});}
 async function submitWorld(name,points,nc=false){
  if(!validRankName(name)||!hubData.worldEnabled||!navigator.onLine)return false;
  try{
@@ -2508,7 +2598,7 @@ function rankingPanel(){
  const tabs=document.createElement('div'),panel=document.createElement('div');
  const modes=document.createElement('div');
  modes.className=tabs.className='rankTabs';modes.style.marginBottom='8px';hc.append(modes,tabs,panel);
- let mode=noCoinMode,scope=navigator.onLine;
+ let mode=false,scope=true;
  const normal=node(modes,'button','Normal · Pontos'),ncBtnRank=node(modes,'button','No Coin · Tempo');
  normal.onclick=()=>select(scope,false);ncBtnRank.onclick=()=>select(scope,true);
  let seq=0;
@@ -2520,7 +2610,10 @@ function rankingPanel(){
  function select(world,nc=mode){
   mode=nc;scope=world;
   normal.setAttribute('aria-pressed',!nc);ncBtnRank.setAttribute('aria-pressed',nc);
-  const local=readLocal(rankKey(nc),[]),bestLocal=Math.max(0,nc?Math.floor(noCoinBest):Math.max(hubData.best||0,best||0),local[0]?.points||0);
+  const stored=readLocal(rankKey(nc),[]);
+  const local=Array.isArray(stored)?stored.filter(v=>v&&Number.isFinite(v.points)):[];
+  const cacheKey='world-top-v2-'+rankCollection(nc);
+  const lastList=readLocal(cacheKey,null);
   panel.replaceChildren();topBtn.setAttribute('aria-pressed',world);localBtn.setAttribute('aria-pressed',!world);
   const turn=++seq;
   if(!world){
@@ -2531,34 +2624,57 @@ function rankingPanel(){
   const header=node(panel,'div','','rankHead');node(header,'strong','Top 100 mundial');
   const refresh=node(header,'button','Atualizar'),status=node(panel,'p','','rankStatus'),list=node(panel,'div','');
   status.setAttribute('role','status');
-  let loading=false;
-  async function load(sync){
+  let loading=false,showing=false;
+  function renderRows(rows){
+   list.replaceChildren();
+   rows.slice(0,100).forEach((v,i)=>row(list,i+1,v.name,v.points,v.mine));
+   showing=rows.length>0;
+  }
+  if(Array.isArray(lastList?.rows)&&lastList.rows.every(v=>v&&typeof v.name==='string'&&Number.isFinite(v.points))){
+   renderRows(lastList.rows);
+  }
+  async function load(){
    if(loading)return;loading=refresh.disabled=true;
-   status.textContent='Carregando resultados…';
+   status.textContent=showing?'Última lista salva · Atualizando…':'Carregando resultados…';
    let timeout;
    try{
-    if(!navigator.onLine)throw Error('offline');
     const query=async()=>{
      const {db,c,user}=await connectWorld();
-     const saved=!sync||await submitWorld(hubData.name,bestLocal,nc);
-     const result=await c.getDocsFromServer(c.query(c.collection(db,rankCollection(nc)),c.orderBy('score','desc'),c.limit(100)));
-     return {result,user,saved}
+     // Read the existing worldwide collection immediately. Viewing never writes scores.
+     const rankingQuery=c.query(c.collection(db,rankCollection(nc)),c.orderBy('score','desc'),c.limit(100));
+     try{
+      const result=await c.getDocsFromServer(rankingQuery);
+      return {result,user,cached:false}
+     }catch(error){
+      const result=await c.getDocsFromCache(rankingQuery).catch(()=>{throw error});
+      if(result.empty)throw error;
+      return {result,user,cached:true}
+     }
     };
-    const {result,user,saved}=await Promise.race([query(),new Promise((_,fail)=>timeout=setTimeout(()=>fail(Error('timeout')),10000))]);
+    const {result,user,cached}=await Promise.race([query(),new Promise((_,fail)=>timeout=setTimeout(()=>fail(Error('timeout')),15000))]);
     if(seq!==turn||!panel.isConnected)return;
-    list.replaceChildren();status.textContent=!saved?'Não foi possível enviar seu recorde. Tente atualizar.':result.empty?'Ainda não há pontuações.':'';
-    result.docs.forEach((doc,i)=>{const v=doc.data();row(list,i+1,String(v.nome||'Visitante').slice(0,20),Number(v.score)||0,doc.id===user.uid)})
+    list.replaceChildren();status.textContent=cached?'Mostrando a última lista disponível. Atualize para consultar o mundial.':result.empty?'Ainda não há pontuações neste modo.':'';
+    const rows=result.docs.map(doc=>{const v=doc.data();return {name:String(v.nome||v.name||'Visitante').slice(0,20),points:Number(v.score)||0,mine:doc.id===user.uid}});
+    renderRows(rows);
+    if(!cached)writeLocal(cacheKey,{rows,time:Date.now()});
    }catch(e){
-    if(seq===turn){status.textContent='Mundial indisponível. Consulte “Neste aparelho” ou tente atualizar.';console.warn('Ranking',e.code||e.message)}
+    if(seq===turn){const code=e.code||e.message;
+     const reason=!navigator.onLine?'Sem internet.':code==='permission-denied'?'Firebase negou a leitura do ranking.':code==='sdk'?'Não foi possível baixar o Firebase.':code==='timeout'?'A conexão demorou demais.':String(code).startsWith('auth/')?'Falha no acesso ao Firebase ('+code+').':'Mundial indisponível ('+String(code).slice(0,45)+').';
+     status.textContent=reason+(showing?' Mostrando a última lista salva.':' Toque em Atualizar para tentar de novo.');
+     if(!showing&&local.length){
+      list.replaceChildren();node(list,'p','Neste aparelho · resultados locais');
+      local.slice(0,20).forEach((v,i)=>row(list,i+1,v.name,v.points,false));
+     }
+     console.warn('Ranking',e.code||e.message)}
    }finally{clearTimeout(timeout);loading=refresh.disabled=false}
   }
-  refresh.onclick=()=>load(hubData.worldEnabled);load(hubData.worldEnabled)
+  refresh.onclick=()=>load();load()
  }
  const topBtn=node(tabs,'button','Mundial'),localBtn=node(tabs,'button','Neste aparelho');
- topBtn.onclick=()=>select(true);localBtn.onclick=()=>select(false);select(navigator.onLine)
+ topBtn.onclick=()=>select(true);localBtn.onclick=()=>select(false);select(true,false)
 }
 function rankNameForm(){
- line('Digite seu nome para jogar. Seu nome e seu recorde ficarão públicos no ranking mundial.');
+ line('Digite seu nome uma vez. Ele fica salvo neste navegador e seu recorde aparece no ranking mundial.');
  const i=document.createElement('input'),msg=document.createElement('p');
  i.maxLength=20;i.placeholder='Seu nome';i.autocomplete='nickname';i.setAttribute('aria-label','Nome do jogador');
  if(validRankName(hubData.name))i.value=hubData.name;
@@ -2567,14 +2683,14 @@ function rankNameForm(){
   if(running||!i.isConnected||hub.style.display==='none')return;
   const name=i.value.trim();
   if(!validRankName(name)){msg.textContent='Digite de 1 a 20 caracteres. Escolha um nome diferente de Visitante ou Jogador.';i.focus();return}
-  hubData.name=name;hubData.worldEnabled=true;persistHub();
+  knownPlayerName=name;rememberPlayerName(name);
   i.blur();hub.style.display='none';prepareCoinAudio();chooseStart();
  };
  btn('INICIAR JOGO',save);
  i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'&&!e.isComposing){e.preventDefault();save()}});
  i.focus()
 }
-function showHub(tab){hub.style.display='grid';hc.replaceChildren();document.querySelector('#hubTitle').textContent=({missions:'Missões diárias',achievements:'Conquistas',account:'Perfil local',ads:'Recompensas',ranking:'Ranking',start:'Bem-vindo ao Subway Rursh'})[tab];if(tab==='start'){rankNameForm();return;};
+function showHub(tab){hub.style.display='grid';hub.querySelector('article').scrollTop=0;hc.replaceChildren();document.querySelector('#hubTitle').textContent=({missions:'Missões diárias',achievements:'Conquistas',account:'Perfil local',ads:'Recompensas',ranking:'Ranking',start:'Bem-vindo ao Subway Rursh'})[tab];if(tab==='start'){rankNameForm();return;};
 if(tab==='ranking'){rankingPanel();return}
 if(tab==='missions'){let d=daily();for(let [id,title,value,target,reward] of [['runs','Complete 3 corridas',d.runs,3,100],['coins','Colete 30 moedas',d.coins,30,150],['best','Faça 1000 pontos em uma corrida',d.best,1000,250]]){line(`${title}: ${Math.min(value,target)}/${target} · +${reward} moedas`);btn(d.claimed.includes(id)?'Resgatado':'Resgatar',()=>{if(value>=target&&!d.claimed.includes(id)){d.claimed.push(id);profile.wallet+=reward;saveProfile();persistHub();shop();showHub(tab)}},value<target||d.claimed.includes(id))}}
 if(tab==='achievements'){for(let [title,v,n] of [['Primeira corrida',hubData.runs,1],['Veterano',hubData.runs,25],['Colecionador',hubData.coins,100],['Mestre dos trilhos',hubData.best,5000],['Guarda-roupa completo',profile.owned.length,skins.length]])line(`${v>=n?'✓':'○'} ${title} — ${Math.min(v,n)}/${n}`)}
@@ -2841,7 +2957,7 @@ body #loot.super{--rim:#ca7bff;--face:#5923bd;background:radial-gradient(ellipse
 #reviveUI #keyRun{background:#7af0d5;box-shadow:none;margin-top:12px}
 #reviveUI #keyRun[hidden]{display:none}
 @media(max-width:440px){body #boutique .choiceRow button{font-size:14px;padding-inline:1px}}
-#menu #extras [data-tab=ranking]{grid-column:auto}
+#menu #extras [data-tab=ranking]{grid-column:1/-1;grid-row:1;font-size:16px;color:#ffe18b}#menu #extras #boxOpen{grid-column:1/-1}#hub{z-index:1000}#hub article{min-width:0;overflow-y:auto;touch-action:pan-y}#hub .rankEntry span{min-width:0}#hub .rankStatus{overflow-wrap:anywhere}
 #menu #extras #boxOpen{background:linear-gradient(120deg,#173878,#172343);border-color:#be90ff8c;color:#f3e3ff;padding:5px}
 #boxQty{color:#ffe68b}
 #loot{width:min(345px,90vw);padding:26px 18px 22px;text-align:center;border:1px solid #ac92ef;border-radius:24px;color:white;background:radial-gradient(ellipse at 50% 40%,#533596,#151835 68%);font:600 15px system-ui}
