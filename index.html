@@ -3086,6 +3086,11 @@ function openRoom(host,nick,id,nc){
  const names=['',''];names[me]=nick;
  let peer,conn,closed=false,watch,hello=false,lastSeen=Date.now(),begun=false;
  let admitted=false,approved=false,localOK=false,remoteOK=false,requested=false;
+ const timeout=120000,session=newCode()+newCode();
+ let launched=Date.now(),attempt=0,attemptAt=0,retryAt=0,lastPing=0,hostAt=0,previous=null,blocked='',ack=false,hostWasOpen=false;
+ const progress=matchText(p,'small','');progress.style.color='#ffda72';
+ const retry=matchBtn(p,'Tentar de novo',()=>{if(!host&&!hello&&!closed)retryLink('Tentando novamente…',0)});
+ retry.hidden=true;
  const request=matchText(p,'div','');request.className='joinRequest';request.hidden=true;
  const notice=matchText(request,'b','');notice.setAttribute('role','alert');
  const accept=matchBtn(request,'Aceitar',()=>{
@@ -3095,7 +3100,7 @@ function openRoom(host,nick,id,nc){
  });
  const reject=matchBtn(request,'Recusar',()=>{
   if(!host||!conn||approved)return;
-  const old=conn;send({t:'denied'});resetGuest('Pedido recusado. A sala continua aberta.');
+  const old=conn;blocked=old.metadata?.ticket||'';previous=null;send({t:'denied'});resetGuest('Pedido recusado. A sala continua aberta.');
   setTimeout(()=>old.close(),450)
  });
  const control=matchBtn(p,'Estou pronto',()=>{
@@ -3104,7 +3109,8 @@ function openRoom(host,nick,id,nc){
  });
  control.hidden=true;control.disabled=true;
  function resetGuest(msg){
-  conn=null;requested=hello=admitted=approved=localOK=remoteOK=false;
+  if(conn?.metadata?.ticket&&approved&&!admitted)previous={ticket:conn.metadata.ticket,name:conn.metadata.name,until:Date.now()+timeout};
+  conn=null;progress.textContent='';ack=false;requested=hello=admitted=approved=localOK=remoteOK=false;
   names[1]='';request.hidden=true;control.hidden=control.disabled=true;
   roster.textContent=nick+' · você';status.textContent=msg
  }
@@ -3115,7 +3121,7 @@ function openRoom(host,nick,id,nc){
   hub.querySelector('article').scrollTop=0
  }
  function admit(){
-  if(!host||!approved||!hello||admitted||!conn?.open)return;
+  if(!host||!approved||!hello||!ack||admitted||!conn?.open)return;
   admitted=true;send({t:'accepted'});paint()
  }
  function paint(){
@@ -3148,6 +3154,7 @@ function openRoom(host,nick,id,nc){
   if(closed)return;
   const abort=room.abort;leave();abort?.();
   const panel=duelPanel('Sala X1');matchText(panel,'p',reason);
+  if(!host)matchBtn(panel,'Tentar novamente',()=>openRoom(false,nick,id,nc));
   matchBtn(panel,'Voltar às salas',()=>roomMenu(nc,host?'':id,nick))
  }
  function begin(){
@@ -3158,16 +3165,25 @@ function openRoom(host,nick,id,nc){
   begun=true;hub.style.display='none';modeSelect(nc);startSplit(names,nc,room)
  }
  function attach(c){
-  if(closed||conn){c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),300)});return}
-  conn=c;lastSeen=Date.now();
+  if(closed){c.close();return}
+  const ticket=c.metadata?.ticket;
+  if(host&&ticket&&ticket===blocked){c.on('open',()=>{c.send({t:'denied'});setTimeout(()=>c.close(),450)});return}
+  if(host&&conn&&!begun&&!admitted&&ticket&&ticket===conn.metadata?.ticket&&c.metadata.name===conn.metadata?.name){
+   const old=conn;conn=null;old.close();hello=false;ack=false
+  }
+  if(conn){c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),300)});return}
+  conn=c;attemptAt=lastSeen=Date.now();lastPing=0;ack=false;
   if(host){
-   status.textContent='Recebendo pedido de entrada…';
+   if(ticket&&previous?.ticket===ticket&&previous.name===c.metadata.name&&previous.until>Date.now()){
+    approved=requested=true;previous=null
+   }
+   status.textContent=approved?'Entrada aceita. Reconectando…':requested?'Pedido de entrada':'Recebendo pedido de entrada…';
    if(c.metadata?.version===2&&typeof c.metadata.name==='string')ask(c.metadata.name)
-  }else status.textContent='Conectando ao anfitrião…';
+  }else{mode.textContent='ENTRAR NA SALA';status.textContent='Abrindo conexão com o anfitrião…'}
   let greeted=false;
   function greet(){
    if(closed||conn!==c||greeted||!c.open)return;
-   greeted=true;lastSeen=Date.now();send({t:'hello',version:2,name:nick,nc})
+   greeted=true;lastSeen=Date.now();if(!host&&!hello)status.textContent='Conexão aberta. Confirmando o pedido…';send({t:'hello',version:2,ackSupported:true,name:nick,nc})
   }
   c.on('open',greet);
   c.on('data',m=>{
@@ -3176,11 +3192,16 @@ function openRoom(host,nick,id,nc){
    if(m.t==='full')return fail('A sala já tem dois jogadores ou um pedido pendente.');
    if(m.t==='denied'&&!host&&!admitted)return fail('O anfitrião recusou a entrada.');
    if(m.t==='ping')return;
+   if(m.t==='helloAck'){ack=true;admit();return}
+   if(m.t==='hello'&&m.version===2){
+    send({t:'helloAck'});
+    if(hello){if(host&&admitted&&!begun)send({t:'accepted'});return}
+   }
    if(!hello){
     if(m.t!=='hello'||m.version!==2||typeof m.name!=='string'||!validRankName(m.name)||typeof m.nc!=='boolean')return fail('Versões diferentes do jogo. Atualizem a página nos dois aparelhos.');
     if(host&&requested&&m.name!==c.metadata.name)return fail('O nome do pedido mudou. Crie outra sala.');
     if(rankIdentity(nick)===rankIdentity(m.name))return fail('Os dois nomes são iguais. Escolham nomes diferentes.');
-    hello=true;names[1-me]=m.name.trim();if(!host)nc=m.nc;
+    if(!m.ackSupported)ack=true;hello=true;progress.textContent='';retry.hidden=true;names[1-me]=m.name.trim();if(!host)nc=m.nc;
     mode.textContent=nc?'NO COIN':'NORMAL';
     if(host){ask(names[1]);admit()}
     else status.textContent='Pedido enviado. Aguardando '+names[0]+' aceitar.';
@@ -3195,26 +3216,101 @@ function openRoom(host,nick,id,nc){
   function dropped(){
    if(closed||conn!==c)return;
    if(host&&!begun)resetGuest('O adversário saiu. A sala continua aberta.');
+   else if(!host&&!admitted&&!begun)retryLink('Conexão interrompida. Tentando de novo…',2000);
    else fail('Conexão encerrada. Verifique a sala com o anfitrião.')
   }
   c.on('close',dropped);c.on('error',dropped);greet()
  }
- try{
-  peer=new Peer(host?peerID:'rursh-player-'+newCode()+newCode(),{secure:true});
-  peer.on('open',()=>{
-   if(host)status.textContent='Envie o código ou o link e aguarde o segundo jogador.';
-   else attach(peer.connect(peerID,{reliable:true,serialization:'json',metadata:{version:2,name:nick}}))
+ function retryLink(reason,delay=1500){
+  if(closed||begun||admitted||host)return;
+  const old=conn;conn=null;old?.close();
+  if(hello)launched=Date.now();
+  hello=false;ack=false;retryAt=Date.now()+delay;
+  status.textContent=reason;retry.hidden=true
+ }
+ function configureRoutes(client){
+  const config=client.options?.config;
+  if(!config?.iceServers)return;
+  // Keep the SDK's STUN/TURN routes and allow TURN over TCP on networks restricting UDP.
+  const iceServers=config.iceServers.map(s=>{
+   const urls=[].concat(s.urls||[]);
+   const tcp=urls.filter(u=>/^turn:.*\.turn\.peerjs\.com:3478$/.test(u)).map(u=>u+'?transport=tcp');
+   return tcp.length?{...s,urls:[...urls,...tcp]}:s
   });
-  peer.on('connection',c=>{if(host)attach(c);else c.close()});
-  peer.on('error',e=>{
-   if(hello&&conn?.open)return;
-   fail(e.type==='peer-unavailable'?'Sala não encontrada. Confira o código e se o anfitrião está na sala.':'Não foi possível conectar à sala. Confira a internet e tente novamente.')
-  });
-  watch=setInterval(()=>{
-   if(conn?.open)send({t:'ping'});
-   if((conn||!peer.open)&&Date.now()-lastSeen>30000)fail('Tempo de conexão esgotado. Verifique a rede dos dois aparelhos.')
-  },2500)
- }catch{fail('Este navegador não conseguiu iniciar o X1 online.')}
+  client.options.config={...config,iceServers}
+ }
+ function dial(){
+  if(closed||host||conn||!peer?.open||begun)return;
+  attempt++;attemptAt=Date.now();retryAt=0;
+  try{
+   const c=peer.connect(peerID,{reliable:true,serialization:'json',metadata:{version:2,name:nick,ticket:session}});
+   if(!c)throw Error('connect');
+   attach(c)
+  }catch{retryLink('A rede não respondeu. Tentando novamente…',3500)}
+ }
+ function startPeer(){
+  if(closed)return;
+  const old=peer;peer=null;old?.destroy();hostAt=Date.now();retryAt=0;
+  try{
+   const client=peer=new Peer(host?peerID:'rursh-player-'+newCode()+newCode(),{secure:true});
+   configureRoutes(client);
+   client.on('open',()=>{
+    if(closed||peer!==client)return;
+    if(host){hostWasOpen=true;if(!conn)status.textContent='Envie o código ou o link e aguarde o segundo jogador.';progress.textContent=''}
+    else dial()
+   });
+   client.on('connection',c=>{if(!closed&&peer===client&&host)attach(c);else c.close()});
+   client.on('disconnected',()=>{
+    if(closed||peer!==client||begun||conn?.open)return;
+    if(host&&hostWasOpen){launched=Date.now();hostWasOpen=false}
+    retryAt=Date.now()+2500;status.textContent='Reconectando ao servidor de salas…'
+   });
+   client.on('error',e=>{
+    if(closed||peer!==client||conn?.open)return;
+    if(e.type==='unavailable-id'&&host)return fail('Código indisponível. Crie outra sala.');
+    if(e.type==='browser-incompatible')return fail('Este navegador não suporta a conexão do X1.');
+    if(e.type==='peer-unavailable'&&!host)return retryLink('Sala ainda não encontrada. Confira o código e mantenha a sala aberta.',6000);
+    if(!host&&!admitted)retryLink('A conexão falhou. Tentando outra vez…',3000);
+    else if(host&&!begun&&!conn){retryAt=Date.now()+3000;status.textContent='Reconectando a sala…'}
+   })
+  }catch{fail('Este navegador não conseguiu iniciar o X1 online.')}
+ }
+ function monitor(){
+  if(closed)return;
+  const now=Date.now();
+  if(conn?.open&&now-lastPing>=2000){
+   lastPing=now;
+   if(!hello||!ack)send({t:'hello',version:2,ackSupported:true,name:nick,nc});
+   send({t:'ping'})
+  }
+  if(hello){
+   if(now-lastSeen>=timeout){
+    if(host&&!begun){const old=conn;resetGuest('O adversário perdeu a conexão. A sala continua aberta.');old?.close()}
+    else fail('Sem resposta por 2 minutos. Confira a rede dos dois aparelhos.')
+   }
+   return
+  }
+  if(host&&conn){
+   if(now-attemptAt>=timeout){const old=conn;resetGuest('O pedido expirou. A sala continua aberta.');old.close()}
+   return
+  }
+  if(host&&peer?.open)return;
+  const left=Math.ceil((timeout-(now-launched))/1000);
+  if(left<=0)return fail('Não foi possível conectar em 2 minutos. Confira o código e tente outra rede ou desative a VPN, se estiver usando.');
+  progress.textContent=(attempt?'Tentativa '+attempt+' · ':'')+left+' s restantes';
+  retry.hidden=host||now-launched<5000;
+  if(!peer?.open){
+   if(retryAt?now>=retryAt:now-hostAt>=20000){
+    if(conn)retryLink('Reconectando…',0);
+    startPeer()
+   }
+   return
+  }
+  if(!conn&&now>=retryAt)dial();
+  else if(conn&&now-attemptAt>=22000)retryLink('Sem resposta. Abrindo outra conexão…',500)
+ }
+ watch=setInterval(monitor,500);startPeer()
+
 }
 elStore('hubClose').addEventListener('click',()=>onlineRoom?.leave());
 window.addEventListener('pagehide',()=>onlineRoom?.leave());
