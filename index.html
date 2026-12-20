@@ -206,7 +206,7 @@ safe-buffer/index.js:
 </script><script type="module">
 import * as T from 'three';
 const splitChild=!!window.frameElement?.readyRunner;
-let splitMusic=false,splitActive=false,splitSeed=1,splitOut=false;
+let remoteView=false,splitMusic=false,splitActive=false,splitSeed=1,splitOut=false;
 function trackRandom(){
  if(!splitChild)return Math.random();
  splitSeed=(Math.imul(splitSeed,1664525)+1013904223)>>>0;
@@ -1910,14 +1910,20 @@ function boardStatus(){
  boardHud.style.borderColor=rideTime?boards[equipped()][3]:'#82c6b7';
 }
 let deckDuck=false;
-function activateBoard(){if(duel)return;
+function activateBoard(splitBoard){
+ if(splitChild&&(!Number.isInteger(splitBoard)||!boards[splitBoard]))return false;
  if(!running||paused||dying||jet>0||rideTime||recharge)return;
 
- if(profile.stock<1){boardStatus();return}profile.stock--;saveProfile();if(slide>0)deckDuck=true;ride.clear();ride.add(model(equipped()),wake);if(equipped()===8)ride.add(paint);if(equipped()===3){goldTrail();ride.add(pentaTrail)}rideTime=30;shield=equipped()===5?2:1;
- wake.visible=equipped()===2;ride.visible=true;boardStatus();
+ if(splitChild)profile.board=splitBoard;
+ else{
+  if(profile.stock<1){boardStatus();return false}
+  profile.stock--;saveProfile()
+ }
+ if(slide>0)deckDuck=true;ride.clear();ride.add(model(equipped()),wake);if(equipped()===8)ride.add(paint);if(equipped()===3){goldTrail();ride.add(pentaTrail)}rideTime=30;shield=equipped()===5?2:1;
+ wake.visible=equipped()===2;ride.visible=true;boardStatus();return true;
 }
 boardHud.onclick=activateBoard;
-addEventListener('keydown',e=>{if((e.code==='Space'||e.key===' ')&&running&&!paused&&!dying&&!e.target.matches?.('input,textarea,select')){e.preventDefault();if(!e.repeat)activateBoard()}});
+addEventListener('keydown',e=>{if((e.code==='Space'||e.key===' ')&&!splitActive&&running&&!paused&&!dying&&!e.target.matches?.('input,textarea,select')){e.preventDefault();if(!e.repeat)activateBoard()}});
 function tapBoard(t){
  const now=performance.now();
  if(now-lastTap<310&&Math.hypot(t.clientX-tapX,t.clientY-tapY)<65){activateBoard();lastTap=-1000}
@@ -2668,7 +2674,7 @@ function adjustDetail(t){
  label();document.querySelector("#shopToggle").after(quality);
 }
 function fixedHD(){r.shadowMap.enabled=!splitChild&&(!mobileDevice||turbo);r.shadowMap.needsUpdate=true;const w=innerWidth,h=innerHeight;const maxEdge=mobileDevice&&!turbo?Math.min(1920,Math.max(1280,Math.max(w,h)*Math.min(2,devicePixelRatio||1))):1920;
- const scale=splitChild?Math.min(1.35,960/Math.max(w,h)):detail*Math.min(maxEdge/Math.max(w,h),Math.sqrt(2073600/(w*h)));r.setSize(Math.round(w*scale),Math.round(h*scale),false);r.domElement.style.width=w+"px";r.domElement.style.height=h+"px";cam.aspect=w/h;cam.fov=mobileDevice&&w<h?Math.min(82,Math.max(68,2*Math.atan(Math.tan(38*Math.PI/360)/(w/h))*180/Math.PI)):65;cam.updateProjectionMatrix();}fixedHD();
+ const scale=splitChild?(remoteView?Math.min(1.15,800/Math.max(w,h)):Math.min(1.35,960/Math.max(w,h))):detail*Math.min(maxEdge/Math.max(w,h),Math.sqrt(2073600/(w*h)));r.setSize(Math.round(w*scale),Math.round(h*scale),false);r.domElement.style.width=w+"px";r.domElement.style.height=h+"px";cam.aspect=w/h;cam.fov=mobileDevice&&w<h?Math.min(82,Math.max(68,2*Math.atan(Math.tan(38*Math.PI/360)/(w/h))*180/Math.PI)):65;cam.updateProjectionMatrix();}fixedHD();
 const hub=document.querySelector('#hub'),hc=document.querySelector('#hubContent');
 function line(t){let p=document.createElement('p');p.textContent=t;hc.append(p)}
 function btn(t,fn,disabled=false){let b=document.createElement('button');b.textContent=t;b.disabled=disabled;b.onclick=fn;hc.append(b)}
@@ -2837,7 +2843,7 @@ function duelSetup(first=null,nc=noCoinMode,guest=false){
   matchText(p,'strong',first.name+' · '+duelValue(first.points,nc));
   matchText(p,'p',nc?'Fique mais tempo sem pegar moedas para vencer.':'Supere essa pontuação para vencer.')
  }else matchText(p,'strong',nc?'Quem aguenta mais tempo sem moedas?':'Quem faz mais pontos?');
- matchText(p,'p','Uma corrida por pessoa, sem prancha, largada, bônus inicial ou revive. '+(first?'':'Depois, passe o aparelho ou envie o link.'));
+ matchText(p,'p','Uma corrida por pessoa, sem largada, bônus inicial ou revive. '+(first?'':'Depois, passe o aparelho ou envie o link.'));
  const input=matchText(p,'input','');input.maxLength=20;input.placeholder=guest?'Nome do segundo jogador':'Seu nome';input.setAttribute('aria-label',input.placeholder);
  input.value=guest?'':knownPlayerName||'';
  const warning=matchText(p,'p','');warning.setAttribute('role','alert');
@@ -2928,6 +2934,48 @@ function startSplit(names,nc,net=null){
  const mine=net?.me,other=1-mine;
  let prepared=false,peerReady=false,counting=false,localFrame=0,remoteFrame=0,remoteLimit=0,pending=[],remoteQueue=[],remoteEnd=null;
  const keysAllowed=['left','right','up','down'];
+ const boardKeys=boards.map((_,i)=>'board'+i);
+ const touchOnly=matchMedia('(pointer:coarse)').matches;
+ function useStock(i){
+  if(profile.stock<1||!players[i].board(profile.board))return null;
+  profile.stock--;saveProfile();return boardKeys[profile.board]
+ }
+ function boardLabel(i){
+  if(touchOnly||ends[i]!=null||net&&i!==mine)return;
+  const key=net||!i?'Espaço':'Shift dir.';
+  const state=players[i].deckState();
+  const text=(net?'Você · ':'')+(state||(!profile.stock?'Sem pranchas':key+' · Prancha ×'+profile.stock));
+  if(labels[i].textContent!==text)labels[i].textContent=text
+ }
+ // The remote simulation runs on a delayed clock. Keep a short queue of confirmed
+ // frames so each network update feeds several renders instead of a single jump.
+ const minBuffer=net?.relay?8:5;
+ let bufferGoal=minBuffer,playhead=0,primed=false,receivedAt=0,delayJitter=0;
+ function playRemote(elapsed,now){
+  const ahead=remoteLimit-remoteFrame;
+  if(remoteEnd===null&&receivedAt&&now-receivedAt>1300&&ends[other]==null){
+   if(labels[other].textContent!=='Sincronizando…')labels[other].textContent='Sincronizando…'
+  }
+  if(ahead<=0)return;
+  if(!primed&&ahead<minBuffer&&remoteEnd===null)return;
+  primed=true;
+  const difference=ahead-bufferGoal;
+  const rate=remoteEnd!==null?2:difference>25?2.5:1+Math.max(-.12,Math.min(.25,difference*.018));
+  playhead=Math.min(remoteLimit,playhead+elapsed*.06*rate);
+  const budget=elapsed>36?7:5;
+  const to=Math.min(remoteLimit,remoteFrame+budget,Math.floor(playhead));
+  for(;remoteFrame<to;){
+   remoteFrame++;
+   while(remoteQueue.length&&remoteQueue[0][0]<=remoteFrame){
+    const k=remoteQueue.shift()[1],idx=boardKeys.indexOf(k);
+    if(idx!==-1)players[other].board(idx);else players[other].move(k)
+   }
+   players[other].step(remoteFrame*1000/60,remoteFrame<to)
+  }
+  if(remoteFrame>=remoteLimit&&remoteEnd===null){
+   playhead=remoteFrame;primed=false
+  }
+ }
  function syncReady(){
   if(!prepared||!peerReady||counting)return;
   counting=true;
@@ -2947,8 +2995,16 @@ function startSplit(names,nc,net=null){
    if(m.t==='ready'){peerReady=true;syncReady();return}
    if(m.t==='go'&&mine===1&&prepared&&!timer){countdown();return}
    if(m.t==='pause'&&typeof m.on==='boolean'){freeze(m.on,true);return}
-   if(m.t!=='frame'||!Number.isSafeInteger(m.f)||m.f<=remoteLimit||m.f>remoteLimit+300||!Number.isSafeInteger(m.p)||m.p<0||!Array.isArray(m.a)||m.a.length>4)return;
-   for(const k of m.a)if(keysAllowed.includes(k))remoteQueue.push([m.f,k]);
+   if(m.t!=='frame'||!Number.isSafeInteger(m.f)||m.f<=remoteLimit||m.f>remoteLimit+3600||!Number.isSafeInteger(m.p)||m.p<0||!Array.isArray(m.a)||m.a.length>4)return;
+   const arrived=performance.now();
+   if(receivedAt&&m.f>remoteLimit){
+    const error=Math.abs((arrived-receivedAt)*.06-(m.f-remoteLimit));
+    delayJitter=delayJitter*.9+.1*Math.min(20,error);
+    bufferGoal=minBuffer+Math.min(10,Math.ceil(delayJitter*1.5))
+   }
+   receivedAt=arrived;
+   if(labels[other].textContent==='Sincronizando…')labels[other].textContent='AO VIVO';
+   for(const k of m.a)if(keysAllowed.includes(k)||boardKeys.includes(k))remoteQueue.push([m.f,k]);
    remoteLimit=m.f;
    if(m.end===true)remoteEnd=m.p;
    if(ends[other]==null)points[other].textContent=duelValue(m.p,nc)
@@ -2957,21 +3013,22 @@ function startSplit(names,nc,net=null){
  function onlineDraw(now){
   if(done)return;
   if(!frozen){
-   tick+=stamp?Math.min(100,Math.max(0,now-stamp)):0;stamp=now;
+   const elapsed=stamp?Math.min(100,Math.max(0,now-stamp)):0;
+   tick+=elapsed;stamp=now;
    const limit=Math.floor(tick*.06);
    while(localFrame<limit&&ends[mine]==null){
-    const a=pending;pending=[];localFrame++;
-    a.forEach(k=>players[mine].move(k));
+    const a=[];localFrame++;
+    for(const k of pending){
+     if(k==='board'){const used=useStock(mine);if(used)a.push(used)}
+     else{players[mine].move(k);a.push(k)}
+    }
+    pending=[];
     const s=players[mine].step(localFrame*1000/60,localFrame<limit);
     mark(mine,s.points,s.out);
     if(a.length||localFrame%(net.relay?6:3)===0||s.out)net.send({t:'frame',f:localFrame,p:s.points,a,end:s.out})
    }
-   const to=Math.min(remoteLimit,remoteFrame+10);
-   while(remoteFrame<to){
-    remoteFrame++;
-    while(remoteQueue.length&&remoteQueue[0][0]<=remoteFrame)players[other].move(remoteQueue.shift()[1]);
-    players[other].step(remoteFrame*1000/60,remoteFrame<to)
-   }
+   boardLabel(mine);
+   playRemote(elapsed,now);
    if(remoteEnd!=null&&remoteFrame>=remoteLimit)mark(other,remoteEnd,true);
    if(ends[0]!=null&&ends[1]!=null){result();return}
   }
@@ -3024,7 +3081,7 @@ function startSplit(names,nc,net=null){
    tick+=stamp?Math.max(0,Math.min(50,now-stamp)):0;stamp=now;
    for(let i=0;i<2;i++){
     if(ends[i]!=null)continue;
-    const s=players[i].step(tick);
+    const s=players[i].step(tick);boardLabel(i);
     const text=duelValue(s.points,nc);
     if(points[i].textContent!==text)points[i].textContent=text;
     if(s.out){
@@ -3037,7 +3094,7 @@ function startSplit(names,nc,net=null){
  }
  function launch(){
   if(done)return;clearTimeout(waitTimer);
-  players.forEach((a,i)=>a.prepare(nc,seed,i,names[i],!!net));
+  players.forEach((a,i)=>a.prepare(nc,seed,i,names[i],!!net,!!net&&i===other));
   if(net){prepared=true;overlay.textContent='Aguardando o adversário…';net.send({t:'ready'});syncReady();return}
   countdown()
  }
@@ -3049,15 +3106,15 @@ function startSplit(names,nc,net=null){
    clearInterval(timer);overlay.hidden=true;started=true;splitMusic=true;playMusic();pause.disabled=false;raf=requestAnimationFrame(net?onlineDraw:draw);if(document.hidden)freeze(true)
   },1000)
  }
- const controls={KeyA:[0,'left'],KeyD:[0,'right'],KeyW:[0,'up'],KeyS:[0,'down'],ArrowLeft:[1,'left'],ArrowRight:[1,'right'],ArrowUp:[1,'up'],ArrowDown:[1,'down']};
+ const controls={Space:[0,'board'],ShiftRight:[1,'board'],KeyA:[0,'left'],KeyD:[0,'right'],KeyW:[0,'up'],KeyS:[0,'down'],ArrowLeft:[1,'left'],ArrowRight:[1,'right'],ArrowUp:[1,'up'],ArrowDown:[1,'down']};
  function move(i,k){
   if(!started||frozen)return;
   if(net){if(ends[mine]==null&&pending.length<4)pending.push(k);return}
-  if(ends[i]==null)players[i].move(k)
+  if(ends[i]==null){if(k==='board')useStock(i);else players[i].move(k)}
  }
  window.addEventListener('keydown',e=>{
   if(e.code==='KeyP'){if(!e.repeat)freeze(!frozen);return}
-  const key=controls[e.code];if(!key)return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)move(...key)
+  const key=controls[e.key===' '?'Space':e.code];if(!key)return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)move(...key)
  },{...opts,capture:true});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)freeze(true)},opts);
  waitTimer=setTimeout(()=>{overlay.textContent='Não foi possível abrir as duas pistas. Saia e tente novamente.'},45000);
@@ -3171,12 +3228,12 @@ function newCode(){return Array.from(crypto.getRandomValues(new Uint8Array(7)),x
 function roomMenu(nc=noCoinMode,code='',name=knownPlayerName||''){
  if(splitChild||running||splitActive)return;
  onlineRoom?.leave();
- const p=duelPanel('X1 · Salas v17');
+ const p=duelPanel('X1 · Salas v18');
  const tabs=matchText(p,'div','');tabs.className='rankTabs';
  for(const v of [false,true]){
   const b=matchBtn(tabs,v?'No Coin':'Normal',()=>roomMenu(v,key.value,input.value));b.setAttribute('aria-pressed',v===nc)
  }
- matchText(p,'p','Use a sala por servidor se a conexão direta travar. Os dois devem usar a versão 17.');
+ matchText(p,'p','Use a sala por servidor se a conexão direta travar. Os dois devem usar a versão 18.');
  const input=matchText(p,'input','');input.placeholder='Seu nome';input.maxLength=20;input.value=name;input.setAttribute('aria-label','Seu nome');
  const alert=matchText(p,'small','');alert.setAttribute('role','alert');
  function enter(host,relay=false){
@@ -3199,7 +3256,7 @@ function roomMenu(nc=noCoinMode,code='',name=knownPlayerName||''){
 }
 function openRoom(host,nick,id,nc){
  const relay=id.length===12;
- const p=duelPanel((host?'Minha sala':'Entrar na sala')+' · v17');
+ const p=duelPanel((host?'Minha sala':'Entrar na sala')+' · v18');
  matchText(p,'small',relay?'VIA SERVIDOR':'CONEXÃO DIRETA');
  const mode=matchText(p,'small',host?(nc?'NO COIN':'NORMAL'):'CONECTANDO');
  const code=matchText(p,'strong',id);code.className='roomCode';if(relay){code.style.fontSize='clamp(15px,5vw,23px)';code.style.letterSpacing='1px'}
@@ -3261,7 +3318,7 @@ function openRoom(host,nick,id,nc){
  }
  if(host){
   const copy=matchBtn(p,'Copiar convite',async()=>{
-   const u=new URL(location.protocol==='file:'?'https://guizimzzq1.github.io/':location.href);u.searchParams.set('x1','17');u.hash='sala='+id;
+   const u=new URL(location.protocol==='file:'?'https://guizimzzq1.github.io/':location.href);u.searchParams.set('x1','18');u.hash='sala='+id;
    try{await navigator.clipboard.writeText(u.href);copy.textContent='Link copiado!'}
    catch{const field=matchText(p,'input','');field.readOnly=true;field.value=u.href;field.select()}
   })
@@ -3587,13 +3644,16 @@ if(splitChild){
  css.textContent='html body.inRun #sound,html body #sound,html body.inRun #hud,html body #boardHud,html body #matchHud,html body #menu,html body #siteFooter,html body #wasd,html body #runTools,html body #hub{display:none!important}';
  document.head.append(css);
  window.frameElement.readyRunner({
-  prepare(nc,seed,i,name,online){
+  prepare(nc,seed,i,name,online,remote){
+   if(remote){remoteView=true;fixedHD()}
    splitSeed=seed;duel={nc,name};noCoinMode=nc;soundOn=false;
    if(online){profile.selected=i?2:0;applySkin()}else if(i){profile.selected=profile.selected===2?0:2;applySkin()}
    reset();last=0;loop(0)
   },
   step(t,skip=false){if(!splitOut)loop(t,skip);return {points:Math.floor(noCoinMode?runSeconds*1000:score),out:splitOut}},
   move:action,
+  board:activateBoard,
+  deckState(){return jet>0?'Em voo':rideTime>0?'Prancha · '+Math.ceil(rideTime)+'s':recharge>0?'Recarga · '+Math.ceil(recharge)+'s':''},
   mute(state){if(state)pauseTrack()},
   dispose(){running=false;pauseTrack();r.dispose();pr.dispose();r.forceContextLoss();pr.forceContextLoss()}
  })
