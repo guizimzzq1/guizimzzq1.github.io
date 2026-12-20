@@ -3085,7 +3085,50 @@ function openRoom(host,nick,id,nc){
  const me=host?0:1;
  const names=['',''];names[me]=nick;
  let peer,conn,closed=false,watch,hello=false,lastSeen=Date.now(),begun=false;
- const control=matchBtn(p,host?'Iniciar partida':'Aguardando o anfitrião',begin);control.disabled=true;
+ let admitted=false,approved=false,localOK=false,remoteOK=false,requested=false;
+ const request=matchText(p,'div','');request.className='joinRequest';request.hidden=true;
+ const notice=matchText(request,'b','');notice.setAttribute('role','alert');
+ const accept=matchBtn(request,'Aceitar',()=>{
+  if(!host||!requested||approved||!conn)return;
+  approved=true;request.hidden=true;
+  status.textContent='Entrada aceita. Finalizando a conexão…';admit()
+ });
+ const reject=matchBtn(request,'Recusar',()=>{
+  if(!host||!conn||approved)return;
+  const old=conn;send({t:'denied'});resetGuest('Pedido recusado. A sala continua aberta.');
+  setTimeout(()=>old.close(),450)
+ });
+ const control=matchBtn(p,'Estou pronto',()=>{
+  if(!admitted||begun||localOK||!conn?.open)return;
+  localOK=true;send({t:'confirmed'});paint();begin()
+ });
+ control.hidden=true;control.disabled=true;
+ function resetGuest(msg){
+  conn=null;requested=hello=admitted=approved=localOK=remoteOK=false;
+  names[1]='';request.hidden=true;control.hidden=control.disabled=true;
+  roster.textContent=nick+' · você';status.textContent=msg
+ }
+ function ask(name){
+  if(!host||requested||!validRankName(name))return;
+  requested=true;notice.textContent=name+' quer entrar na sua sala.';
+  status.textContent='Pedido de entrada';request.hidden=false;
+  hub.querySelector('article').scrollTop=0
+ }
+ function admit(){
+  if(!host||!approved||!hello||admitted||!conn?.open)return;
+  admitted=true;send({t:'accepted'});paint()
+ }
+ function paint(){
+  roster.replaceChildren();
+  for(let i=0;i<2;i++){
+   const ready=i===me?localOK:remoteOK;
+   const line=matchText(roster,'div','');line.className='roomPlayer';
+   matchText(line,'b',names[i]+(i===me?' (você)':''));
+   matchText(line,'span',ready?'✓ Pronto':'Aguardando').className=ready?'isReady':''
+  }
+  control.hidden=false;control.disabled=localOK;control.textContent=localOK?'✓ Você está pronto':'Estou pronto';
+  status.textContent=localOK&&remoteOK?'Ambos prontos!':localOK?'Aguardando '+names[1-me]+' confirmar.':remoteOK?'Falta só você confirmar!':'Os dois precisam confirmar para começar.'
+ }
  if(host){
   const copy=matchBtn(p,'Copiar convite',async()=>{
    const u=new URL(location.protocol==='file:'?'https://guizimzzq1.github.io/':location.href);u.hash='sala='+id;
@@ -3108,7 +3151,7 @@ function openRoom(host,nick,id,nc){
   matchBtn(panel,'Voltar às salas',()=>roomMenu(nc,host?'':id,nick))
  }
  function begin(){
-  if(!host||begun||!hello)return;
+  if(!host||begun||!admitted||!localOK||!remoteOK||!conn?.open)return;
   room.seed=crypto.getRandomValues(new Uint32Array(1))[0];send({t:'begin',seed:room.seed});play()
  }
  function play(){
@@ -3116,32 +3159,51 @@ function openRoom(host,nick,id,nc){
  }
  function attach(c){
   if(closed||conn){c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),300)});return}
-  conn=c;
-  c.on('open',()=>{lastSeen=Date.now();send({t:'hello',name:nick,nc})});
+  conn=c;lastSeen=Date.now();
+  if(host){
+   status.textContent='Recebendo pedido de entrada…';
+   if(c.metadata?.version===2&&typeof c.metadata.name==='string')ask(c.metadata.name)
+  }else status.textContent='Conectando ao anfitrião…';
+  let greeted=false;
+  function greet(){
+   if(closed||conn!==c||greeted||!c.open)return;
+   greeted=true;lastSeen=Date.now();send({t:'hello',version:2,name:nick,nc})
+  }
+  c.on('open',greet);
   c.on('data',m=>{
-   if(closed||!m||typeof m.t!=='string')return;
+   if(closed||conn!==c||!m||typeof m.t!=='string')return;
    lastSeen=Date.now();
-   if(m.t==='full')return fail('A sala já tem dois jogadores.');
+   if(m.t==='full')return fail('A sala já tem dois jogadores ou um pedido pendente.');
+   if(m.t==='denied'&&!host&&!admitted)return fail('O anfitrião recusou a entrada.');
    if(m.t==='ping')return;
    if(!hello){
-    if(m.t!=='hello'||typeof m.name!=='string'||!validRankName(m.name)||typeof m.nc!=='boolean')return fail('Convite incompatível.');
+    if(m.t!=='hello'||m.version!==2||typeof m.name!=='string'||!validRankName(m.name)||typeof m.nc!=='boolean')return fail('Versões diferentes do jogo. Atualizem a página nos dois aparelhos.');
+    if(host&&requested&&m.name!==c.metadata.name)return fail('O nome do pedido mudou. Crie outra sala.');
     if(rankIdentity(nick)===rankIdentity(m.name))return fail('Os dois nomes são iguais. Escolham nomes diferentes.');
     hello=true;names[1-me]=m.name.trim();if(!host)nc=m.nc;
-    mode.textContent=nc?'NO COIN':'NORMAL';roster.textContent=names.join('  ×  ');
-    status.textContent=host?'Seu adversário entrou. Pode começar!':'Conectado. Aguarde o início da partida.';
-    control.disabled=!host;return
+    mode.textContent=nc?'NO COIN':'NORMAL';
+    if(host){ask(names[1]);admit()}
+    else status.textContent='Pedido enviado. Aguardando '+names[0]+' aceitar.';
+    return
    }
-   if(!host&&!begun&&m.t==='begin'&&Number.isInteger(m.seed)){room.seed=m.seed>>>0;play();return}
+   if(!host&&!admitted&&m.t==='accepted'){admitted=true;paint();return}
+   if(!admitted)return;
+   if(!begun&&m.t==='confirmed'){remoteOK=true;paint();begin();return}
+   if(!host&&!begun&&localOK&&remoteOK&&m.t==='begin'&&Number.isInteger(m.seed)){room.seed=m.seed>>>0;play();return}
    if(begun)room.receive?.(m)
   });
-  c.on('close',()=>fail('Seu adversário saiu ou a conexão caiu.'));
-  c.on('error',()=>fail('Falha na conexão direta. Tente novamente em outra rede.'))
+  function dropped(){
+   if(closed||conn!==c)return;
+   if(host&&!begun)resetGuest('O adversário saiu. A sala continua aberta.');
+   else fail('Conexão encerrada. Verifique a sala com o anfitrião.')
+  }
+  c.on('close',dropped);c.on('error',dropped);greet()
  }
  try{
   peer=new Peer(host?peerID:'rursh-player-'+newCode()+newCode(),{secure:true});
   peer.on('open',()=>{
    if(host)status.textContent='Envie o código ou o link e aguarde o segundo jogador.';
-   else attach(peer.connect(peerID,{reliable:true,serialization:'json'}))
+   else attach(peer.connect(peerID,{reliable:true,serialization:'json',metadata:{version:2,name:nick}}))
   });
   peer.on('connection',c=>{if(host)attach(c);else c.close()});
   peer.on('error',e=>{
@@ -3418,6 +3480,13 @@ body #powerHud [data-tool]>div:last-child{width:37px!important;border-radius:3px
 #duoStage aside:not([hidden]){position:absolute;inset:48px 0 0;display:grid;place-items:center;background:#041828aa;color:white;text-align:center;font:bold clamp(24px,4vw,50px) system-ui;pointer-events:none}
 @media(orientation:portrait){#duoStage main{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}}
 
+#hub .joinRequest:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:9px;background:#163e47;border:1px solid #63edcd;padding:13px;border-radius:15px}
+#hub .joinRequest b{grid-column:1/-1;font-size:17px}
+#hub .joinRequest button:last-child{color:#ffd9db;background:#753547}
+#hub .matchPane [hidden]{display:none!important}
+#hub .roomPlayer{display:flex;gap:10px;justify-content:space-between;padding:8px 0;border-bottom:1px solid #335164;font-size:14px}
+#hub .roomPlayer span{color:#ffdb83;white-space:nowrap}
+#hub .roomPlayer .isReady{color:#69efd0}
 #hub .matchPane .roomCode{font:900 30px system-ui;letter-spacing:4px;text-align:center;background:#071828;padding:13px;border-radius:12px}
 #hub .matchPane small:empty{display:none}
 #hub .matchPane{display:grid;gap:12px;overflow-wrap:anywhere}
