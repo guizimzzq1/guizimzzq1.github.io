@@ -125,13 +125,20 @@ try {
 #boutique .active .priceLabel{background:#124a45;color:#8affdb}
 #shopHelp{background:#102734;color:#cbe2ed;padding:12px 18px;text-align:center;font-size:13px;border-top:1px solid #294452}
 #purchase{max-width:360px;width:90vw;text-align:center;padding:20px;background:radial-gradient(ellipse at top,#244a5a,#0e2430 70%)}
-#purchase img{width:100%;height:176px;object-fit:contain}
+#purchase img{width:100%;height:clamp(176px,29vh,240px);object-fit:contain}
 #purchase p{margin:10px 0;color:#d4e7eb;font-size:15px}
 #purchase footer{margin-top:20px}
 #purchase footer button{flex:auto;min-height:45px}
 #purchase #commit{background:#66f1cd;color:#0b2a2b}
 #purchase #commit:disabled{opacity:.45;cursor:default}
 #purchase #cost{font-weight:800;color:#ffdf72}
+#catalog .omniFamily{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch;padding:2px 0 9px;border-bottom:1px solid #2f4c5b}
+#boutique .omniFamily .info{padding:8px 6px 10px}
+#boutique .omniFamily .info strong{font-size:clamp(11px,3.2vw,16px);overflow-wrap:anywhere}
+#boutique .omniFamily .info small{font-size:11px}
+#boutique .omniFamily .priceLabel{padding:8px 3px;font-size:clamp(10px,2.8vw,14px);gap:3px}
+#boutique .omniFamily .goldPiece{width:13px;height:13px;font-size:8px}
+#boutique .omniFamily .art img{height:clamp(90px,28vw,160px)}
 #catalog .emptyState{grid-column:1/-1;text-align:center;color:#b4cddc;padding:28px 4px}
 @media(max-width:630px){
  #boutique[open]{width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}
@@ -696,7 +703,7 @@ for(const tile of tiles)batchTile(tile);
 const player=new T.Group();scene.add(player);const rollRig=new T.Group();rollRig.position.y=1;player.add(rollRig);let legs=[],arms=[];
 const SANTA=8;const skins=[{name:'Original',price:0,shirt:0x31a8d9,pants:0x253c69,skin:0xc98d59},{name:'Neymar',price:3000,shirt:0xffdf25,pants:0x174ca3,skin:0xc68c61},{name:'Ronaldinho',price:0,shirt:0xffdf25,pants:0x174ca3,skin:0x855037},{name:'Homem-Aranha',price:3000,shirt:0xe63842,pants:0x142c55,skin:0xe63842},{name:'Lula',price:1600,shirt:0x172039,pants:0x172039,skin:0xd6a18a},{name:'Bolsonaro',price:1600,shirt:0x20232b,pants:0x20232b,skin:0xd0a087},
  {name:'Marta',price:0,shirt:0xffdf26,pants:0x154da8,skin:0xd58a55},
- {name:'Silvio Santos',price:0,shirt:0x222a3c,pants:0x181e2a,skin:0xf2ae7c},{name:'Papai Noel',price:Infinity,skin:0xf5ad80},{name:'Ben 10',price:50000,skin:0xeec29e,shirt:0x098832,pants:0x263e86},{name:'Cachinhos',price:50000,skin:0xffbd89,shirt:0x262429,pants:0xcf1e2d},{name:'Quatro Braços',price:100000},{name:'Chama',price:100000}];
+ {name:'Silvio Santos',price:0,shirt:0x222a3c,pants:0x181e2a,skin:0xf2ae7c},{name:'Papai Noel',price:Infinity,skin:0xf5ad80},{name:'Ben 10',price:50000,skin:0xeec29e,shirt:0x098832,pants:0x263e86},{name:'Irmão do Jorel',price:50000,skin:0xffbd89,shirt:0x262429,pants:0xcf1e2d},{name:'Quatro Braços',price:100000},{name:'Chama',price:100000}];
 function sculptFace(id,skin,rows){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
  const c=canvas.getContext('2d'),tone='#'+skin.toString(16).padStart(6,'0');
@@ -830,7 +837,8 @@ peopleMat.onBeforeCompile=shader=>{
  `);
 };
 const heatClock={value:.8};
-const basalt=new T.MeshStandardMaterial({vertexColors:true,roughness:.73,side:T.DoubleSide});
+// Physically inspired lava colors: dark cooled crust, hot orange fissures and white-hot cores.
+const basalt=new T.MeshStandardMaterial({vertexColors:true,roughness:.81,side:T.DoubleSide});
 basalt.onBeforeCompile=sh=>{
  sh.uniforms.uHeat=heatClock;
  sh.vertexShader='varying vec3 stonePos;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nstonePos=position;');
@@ -847,7 +855,7 @@ basalt.onBeforeCompile=sh=>{
   float a=8.,b=8.;
   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){
    vec3 v=vec3(float(i),float(j),float(k));
-   vec3 d=v+.18+.64*scatterRock(cell+v)-u;
+   vec3 d=v+.14+.72*scatterRock(cell+v)-u;
    float h=dot(d,d);
    b=min(b,max(h,a));a=min(a,h);
   }
@@ -855,55 +863,127 @@ basalt.onBeforeCompile=sh=>{
  }
  `+sh.fragmentShader.replace('#include <opaque_fragment>',`
  vec3 baseHeat=vColor.rgb;
- float pulse=.85+.13*sin(uHeat*4.+stonePos.y*16.);
+ float pulse=.88+.09*sin(uHeat*3.7+stonePos.y*18.)+.045*sin(uHeat*6.3+stonePos.x*24.);
  if(baseHeat.r>.9 && baseHeat.g>.32){
-   outgoingLight=vec3(1.9,.49+.26*pulse,.035)+vec3(.1,.25,.3)*baseHeat.b;
+   float surfaceDetail=.83+.17*scatterRock(floor(stonePos*57.)).x;
+   outgoingLight=mix(outgoingLight,vec3(2.5,.58,.045)*surfaceDetail,.83);
+   outgoingLight+=vec3(.91,.47,.065)*pulse;
  }else if(baseHeat.r>.14&&baseHeat.g<.04){
-   vec3 p=stonePos*5.6;
-   float grain=scatterRock(floor(p*43.)).x;
-   float edge=fissure(p+.048*sin(p.zxy*6.2)+.021*sin(p.yzx*14.7));
-   float rim=1.-smoothstep(.025,.105,edge);
-   float core=1.-smoothstep(.0,.049,edge);
-   outgoingLight=outgoingLight*(.25+.44*grain)+vec3(.46,.055,.009)*exp(-8.*edge)
-      +pulse*(vec3(2.4,.32,.007)*rim+vec3(.9,.69,.16)*core);
+   vec3 p=stonePos*6.8;
+   float grain=scatterRock(floor(p*38.)).x;
+   float ore=scatterRock(floor(p*1.65)).z;
+   float edge=fissure(p+.06*sin(p.zxy*7.3)+.027*sin(p.yzx*17.2));
+   float vein=1.-smoothstep(.015,.079,edge);
+   float core=1.-smoothstep(.0,.029,edge);
+   float rim=exp(-9.5*edge);
+   vec3 crust=outgoingLight*(.25+.22*grain)+vec3(.022,.017,.015)*(0.5+.5*ore);
+   vec3 thermal=vec3(.58,.064,.006)*rim+vec3(2.2,.28,.017)*vein+vec3(2.1,1.24,.24)*core;
+   outgoingLight=crust+thermal*pulse;
  }
  #include <opaque_fragment>
  `);
 };
 const flamePlane=new T.PlaneGeometry(1,1);
+// A soft, edge-faded billboard uses advected fractal noise instead of a static flame texture.
+// Every emitter is phase shifted so the head, wrists and feet never flicker in sync.
 const fireMat=new T.ShaderMaterial({
- uniforms:{seconds:heatClock},transparent:true,depthWrite:false,side:T.DoubleSide,
+ uniforms:{seconds:heatClock,phase:{value:0}},transparent:true,depthWrite:false,side:T.DoubleSide,
  vertexShader:`varying vec2 v;
- void main(){v=uv;vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);
- p.xy+=position.xy*vec2(length(modelViewMatrix[0].xyz),length(modelViewMatrix[1].xyz));
- gl_Position=projectionMatrix*p;}`,
- fragmentShader:`varying vec2 v;uniform float seconds;
- float rand2(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
- float haze(vec2 p){
-  vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);
-  return mix(mix(rand2(i),rand2(i+vec2(1,0)),f.x),mix(rand2(i+vec2(0,1)),rand2(i+1.),f.x),f.y);
+ void main(){v=uv;
+  vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);
+  p.xy+=position.xy*vec2(length(modelViewMatrix[0].xyz),length(modelViewMatrix[1].xyz));
+  gl_Position=projectionMatrix*p;
+ }`,
+ fragmentShader:`varying vec2 v;uniform float seconds;uniform float phase;
+ float hash2(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+ float noise2(vec2 p){
+  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);
  }
- float plume(vec2 p){return .54*haze(p)+.27*haze(p*2.12)+.13*haze(p*4.33)+.06*haze(p*8.72);}
+ float fbm(vec2 p){
+  mat2 m=mat2(.82,-.57,.57,.82);
+  float n=.55*noise2(p);p=m*p*2.07;
+  n+=.27*noise2(p);p=m*p*2.09;
+  n+=.12*noise2(p);p=m*p*2.03;
+  return n+.06*noise2(p);
+ }
+ vec3 blackbody(float h){
+  vec3 c=mix(vec3(.29,.014,.003),vec3(.99,.20,.012),smoothstep(.02,.39,h));
+  c=mix(c,vec3(1.,.68,.12),smoothstep(.35,.75,h));
+  return mix(c,vec3(1.,.98,.80),smoothstep(.72,1.,h));
+ }
  void main(){
-  float t=seconds,y=v.y,x=(v.x-.5)*2.;
-  vec2 p=vec2(x*3.,y*3.-t*2.45);
-  float w=plume(p*.81+vec2(t*.36,0.))-.5;
-  float n=plume(p*vec2(2.1,1.24)+vec2(2.9*w,t*.21));
-  float r=abs(x+w*(.28+y*.83));
-  float f=.57-.62*y-r*.73+(n-.49)*(.6+.83*y)+w*.24;
-  float hot=smoothstep(-.025,.095,f);
-  vec3 c=mix(vec3(1.,.19,.007),vec3(1.,.78,.12),smoothstep(.0,.21,f));
-  c=mix(c,vec3(1.,.99,.74),smoothstep(.19,.39,f));
-  float glow=.33*exp(-3.8*abs(f))*max(0.,1.-y);
-  vec2 sparks=vec2(x*13.,y*9.-t*3.);
-  float spark=step(.94,rand2(floor(sparks)))*(1.-smoothstep(.02,.14,length((fract(sparks)-.5)*vec2(1.9,.7))));
-  float fade=smoothstep(.0,.15,y)*(1.-smoothstep(.79,1.,y))*(1.-smoothstep(.74,1.,abs(x)));
-  gl_FragColor=vec4(c,fade*min(1.,hot+glow+spark));
+  float y=v.y,x=(v.x-.5)*2.;
+  float t=seconds+phase;
+  // Upward advection, curling turbulence, thinner flame tongues near the tip.
+  vec2 advect=vec2(x*2.55+phase*.31,y*3.7-t*2.45);
+  float warp=(fbm(advect*.72+vec2(t*.14,-t*.21))-.5)*(.23+.85*y);
+  float n=fbm(advect*vec2(1.75,1.0)+vec2(warp*2.2,0.));
+  float filament=fbm(advect*vec2(3.4,1.48)+vec2(phase+warp*2.8,0.));
+  float lateral=abs(x+warp+.075*sin(y*12.-t*4.+phase));
+  float width=.69*pow(max(0.,1.-y),.67);
+  float density=width-lateral+(n-.49)*(.33+.74*y)+(filament-.50)*.19;
+  float outer=smoothstep(-.045,.115,density);
+  float heat=clamp(density*1.35+(1.-y)*.25+filament*.29,0.,1.);
+  vec3 c=blackbody(heat);
+  // The luminous core is slightly transparent near thin tips.
+  float inner=smoothstep(.08,.39,density)*smoothstep(.03,.26,1.-y);
+  c=mix(c,vec3(1.,.92,.62),inner*.64);
+  float halo=.20*exp(-10.*abs(density))*pow(max(0.,1.-y),.82);
+  float smoke=smoothstep(.65,.80,y)*(1.-smoothstep(.93,1.,y))*smoothstep(.31,.72,n)*.11*(1.-outer);
+  float edge=smoothstep(0.,.095,y)*(1.-smoothstep(.89,1.,y))*(1.-smoothstep(.83,1.,abs(x)));
+  float alpha=edge*min(1.,outer*(.78+.22*inner)+halo+smoke);
+  c=mix(c,vec3(.20,.15,.12),smoke/(outer+halo+smoke+.001));
+  if(alpha<.003)discard;
+  gl_FragColor=vec4(c,alpha);
  }`
 });
-function ignite(parent,x,y,z,w,h){
+function ignite(parent,x,y,z,w,h,phase=0){
  const mesh=new T.Mesh(flamePlane,fireMat);
- mesh.scale.set(w,h,1);mesh.position.set(x,y,z);mesh.renderOrder=2;parent.add(mesh)
+ mesh.scale.set(w,h,1);mesh.position.set(x,y,z);mesh.renderOrder=2;mesh.frustumCulled=false;
+ mesh.onBeforeRender=()=>{fireMat.uniforms.phase.value=phase;fireMat.uniformsNeedUpdate=true};
+ parent.add(mesh);return mesh
+}
+// A few GPU-animated sparks per bone. No per-frame object allocations or particle simulation.
+const emberCount=mobileDevice?13:24,emberGeo=new T.BufferGeometry(),emberSeed=[];
+for(let i=0;i<emberCount;i++)emberSeed.push(((i*.61803398875)%1),((i*.754877666)%1),((i*.569840291)%1));
+emberGeo.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(emberCount*3),3));
+emberGeo.setAttribute('seed',new T.Float32BufferAttribute(emberSeed,3));
+const emberMat=new T.ShaderMaterial({
+ uniforms:{seconds:heatClock,phase:{value:0},spread:{value:.35},rise:{value:.8},size:{value:1}},
+ transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+ vertexShader:`uniform float seconds;uniform float phase;uniform float spread;uniform float rise;uniform float size;
+ attribute vec3 seed;varying float age;varying float warmth;
+ void main(){
+  float t=seconds+phase;
+  age=fract(t*(.40+seed.z*.61)+seed.x);
+  warmth=seed.y;
+  vec3 pos=position+vec3((seed.y-.5)*spread*(.30+age*1.18)+sin(age*9.+seed.x*28.)*.105*age,
+    age*rise,
+    (seed.z-.5)*spread*(.25+age));
+  vec4 p=modelViewMatrix*vec4(pos,1.);
+  float fade=1.-age*.65;
+  gl_PointSize=clamp((2.5+seed.z*3.)*fade*size*4.0/max(1.,-p.z),1.,7.);
+  gl_Position=projectionMatrix*p;
+ }`,
+ fragmentShader:`varying float age;varying float warmth;
+ void main(){
+  float d=length(gl_PointCoord-.5)*2.;
+  float glow=exp(-d*d*5.2)*(1.-smoothstep(.78,1.,d));
+  float hot=1.-smoothstep(.05,.35,d);
+  float a=(smoothstep(0.,.085,age)*(1.-smoothstep(.65,1.,age)))*glow;
+  vec3 color=mix(vec3(1.,.16,.018),vec3(1.,.89,.45),hot*(.5+.5*warmth)*(1.-age));
+  if(a<.007)discard;
+  gl_FragColor=vec4(color,a*.84);
+ }`
+});
+function sparks(parent,x,y,z,spread,rise,phase,size=1){
+ const points=new T.Points(emberGeo,emberMat);points.position.set(x,y,z);points.renderOrder=3;points.frustumCulled=false;
+ points.onBeforeRender=()=>{
+  emberMat.uniforms.phase.value=phase;emberMat.uniforms.spread.value=spread;
+  emberMat.uniforms.rise.value=rise;emberMat.uniforms.size.value=size;emberMat.uniformsNeedUpdate=true;
+ };
+ parent.add(points);return points;
 }
 function moveExtra(pair){
  for(const a of pair){
@@ -914,6 +994,23 @@ function moveExtra(pair){
  }
 }
 const bodies=[],unitOrb=new T.SphereGeometry(1,mobileDevice?11:14,mobileDevice?8:10),detailOrb=new T.SphereGeometry(1,mobileDevice?8:9,mobileDevice?5:6);
+// High-detail geometry is shared and batched per articulated bone, not one draw call per accent.
+const premiumOrb=new T.SphereGeometry(1,mobileDevice?20:28,mobileDevice?14:20);
+const premiumDetailOrb=new T.SphereGeometry(1,mobileDevice?12:16,mobileDevice?8:12);
+const premiumMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.78,metalness:0,side:T.DoubleSide});
+premiumMat.onBeforeCompile=shader=>{
+ shader.vertexShader='varying vec3 modelDetailPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nmodelDetailPosition=position;');
+ shader.fragmentShader='varying vec3 modelDetailPosition;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  vec3 detailPoint=modelDetailPosition*155.;
+  float grain=fract(sin(dot(floor(detailPoint),vec3(12.9898,78.233,37.719)))*43758.5453);
+  float weave=sin(detailPoint.x*1.2)*sin(detailPoint.y*1.2);
+  float shade=(grain-.5)*.047+weave*.013;
+  diffuseColor.rgb*=1.+shade;
+ `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+  roughnessFactor=clamp(roughnessFactor+(grain-.5)*.09,.45,1.);
+ `);
+};
+
 function makeBody(id){
  const k=skins[id],marta=id===6,silvio=id===7,business=id===4||id===5||silvio,mask=id===3,football=id===1||id===2||marta,casual=id===0;
  const skin=[0xe3955f,0xd78e56,0xa25933,0xe41635,0xf1b48a,0xeaa274,k.skin,k.skin][id],hair=[0x281810,0x2b201d,0x160f0d,0x111624,0xc9c7be,0x443931,0x261713,0x472819][id],top=casual?0x28476b:mask?0xc51e33:k.shirt,lower=casual?0x242932:mask?0x183769:k.pants;
@@ -931,13 +1028,16 @@ function makeBody(id){
   if(geom.index){for(const i of geom.index.array)part.i.push(idx+i)}else for(let i=0;i<p.count;i++)part.i.push(idx+i);
   idx+=p.count
  }
- function oval(x,y,z,w,h,d,c,rx=0,ry=0,rz=0){piece(Math.max(w,h,d)<.048?detailOrb:unitOrb,c,x,y,z,w,h,d,rx,ry,rz)}
+ function oval(x,y,z,w,h,d,c,rx=0,ry=0,rz=0){
+  const small=Math.max(w,h,d)<.048,premium=id>=9&&id<=12;
+  piece(premium?(small?premiumDetailOrb:premiumOrb):(small?detailOrb:unitOrb),c,x,y,z,w,h,d,rx,ry,rz)
+ }
  function seam(c,r,...pts){
   const path=new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)));
   piece(new T.TubeGeometry(path,Math.max(4,pts.length*2),r,5,false),c)
  }
  // Cross-sections are measured from the joint of each articulated part.
- function contour(c,rows,count=18){
+ function contour(c,rows,count=id>=9&&id<=12?(mobileDevice?24:32):18){
   const verts=[],tri=[];
   for(const [j,[y,w,d,z=0,x=0]] of rows.entries()){
    for(let i=0;i<count;i++){
@@ -987,7 +1087,10 @@ function makeBody(id){
    seam(B,.018,[0,.187,-.163],[0,.305,-.154],[0,.402,-.075],[0,.415,.012],[0,.355,.126],[0,.227,.15],[0,.057,.1]);
    for(const s of [-1,1])for(const y of [.224,.299]){
     oval(s*.075,y,-.131,.061,.033,.023,0x631211,0,s*.39,s*.15);
-    oval(s*.075,y,-.15,.042,.019,.013,E,0,s*.39,s*.16)
+    oval(s*.075,y,-.15,.042,.019,.013,E,0,s*.39,s*.16);
+    oval(s*.073,y,-.164,.012,.014,.004,0x3b271c);
+    oval(s*.077,y+.006,-.169,.005,.005,.002,0xfffee4);
+    seam(0x96231c,.008,[s*.026,y+.009,-.158],[s*.075,y+.034,-.153],[s*.125,y+.015,-.12]);
    }
    oval(0,.111,-.155,.114,.049,.02,0x361112);
    for(let j=-5;j<=5;j++)for(const d of [-1,1])oval(j*.017,.11+d*.014,-.175+j*j*.00056,.009,.014,.008,0xd5cec6)
@@ -1005,6 +1108,7 @@ function makeBody(id){
    oval(0,-.014,0,.151,.163,.159,fire?R:W);
    form(R,[[-.36,.088,.09],[-.285,.105,.112],[-.205,.13,.127],[0,.122,.117]]);
    oval(0,-.209,-.052,.108,.138,.093,R);
+   if(!fire)seam(0x98231e,.006,[s*.066,-.077,-.08],[s*.078,-.167,-.127],[s*.046,-.265,-.11]);
    if(!fire)form(B,[[-.154,.137,.143],[-.098,.145,.154]]);
    group('fore'+s);
    form(R,[[-.369,.079,.077],[-.286,.094,.104],[-.175,.13,.131,-.01],[-.089,.137,.137],[0,.105,.091],[.04,.073,.071]]);
@@ -1041,12 +1145,20 @@ function makeBody(id){
    strip(-.13,.223,-.17,.012,.084,.009,white);
    oval(-.174,.223,-.17,.026,.044,.006,white);oval(-.174,.223,-.176,.014,.031,.004,black)
   }
+  // Cloth seams follow the existing chest contours.
+  for(const side of [-1,1]){
+   seam(ben?0x075b24:0x3b363b,.005,[side*.19,-.27,-.098],[side*.16,-.06,-.091],[side*.168,.20,-.103],[side*.208,.28,-.091]);
+   if(ben)seam(0x0d6d30,.006,[side*.092,-.20,-.164],[side*.151,-.12,-.137],[side*.176,-.104,-.111]);
+  }
   group('head');
   if(ben){
    contour(F,[[.014,.068,.079,-.068],[.065,.135,.129,-.034],[.165,.171,.164,-.009],[.32,.184,.171],[.425,.14,.14],[.47,.07,.08]]);
    oval(0,.392,.021,.207,.145,.195,H);oval(0,.281,.102,.18,.17,.098,H);
    for(let j=0;j<4;j++)oval(.037*j-.059,.42-.019*j,-.13,.153-.013*j,.069-.008*j,.062,j%2?H:0x543021,0,0,-.32);
-   oval(0,.165,-.18,.024,.043,.027,F);
+   oval(0,.167,-.176,.024,.043,.027,F);
+   oval(0,.147,-.195,.025,.018,.017,0xe5aa8b);
+   for(const side of [-1,1])oval(side*.014,.139,-.199,.006,.005,.004,0x9b634d);
+   for(let j=0;j<6;j++){const x=-.115+.039*j;seam(j%2?0x67422d:0x573421,.004,[x-.025,.437,-.17],[x,.462,-.139],[x+.039,.47,-.081]);}
    seam(0x864837,.006,[-.053,.105,-.159],[0,.098,-.168],[.054,.11,-.16])
   }else{
    oval(0,.324,.079,.444,.425,.39,H);
@@ -1054,26 +1166,45 @@ function makeBody(id){
     const v=1-2*(j+.5)/108,r=Math.sqrt(1-v*v),a=j*2.4,x=r*Math.cos(a),z=r*Math.sin(a);
     if(z<-.45&&v<.59&&Math.abs(x)<.74)continue;
     const l=.074+.024*Math.sin(j*12.1);
-    piece(detailOrb,[H,0x242023,0x110f13][j%3],x*.426,.329+v*.401,.085+z*.378,l,l*1.17,l);
+    piece(premiumDetailOrb,[H,0x242023,0x110f13][j%3],x*.426,.329+v*.401,.085+z*.378,l,l*1.17,l);
+    // Small overlapping lobes give the existing curls a more organic silhouette.
+    if(j%2===0)piece(premiumDetailOrb,0x292428,x*.448+.016,.329+v*.419,.085+z*.394,l*.63,l*.68,l*.66);
    }
    oval(0,.26,-.13,.365,.333,.308,F);
    oval(0,.188,-.449,.033,.032,.033,0xef9968);
    oval(0,.102,-.398,.091,.067,.038,0x4b1011,-.39);
    oval(.009,.067,-.423,.043,.018,.01,0xef797a);
   }
-  for(const s of [-1,1]){
+  // Both eyes and all facial accents belong to the head, never to a limb.
+  for(const side of [-1,1]){
    if(ben){
-    oval(s*.178,.204,0,.035,.055,.028,F);oval(s*.17,.306,-.044,.027,.086,.079,H);
-    oval(s*.078,.238,-.158,.052,.031,.018,white);
-    oval(s*.074,.238,-.175,.023,.026,.009,0x388038);
-    oval(s*.074,.238,-.183,.011,.018,.005,black);
-    seam(H,.011,[s*.032,.281,-.18],[s*.09,.296,-.158],[s*.141,.292,-.113])
+    oval(side*.178,.204,0,.035,.055,.028,F);
+    oval(side*.185,.204,-.016,.013,.032,.012,0xd69a7d);
+    oval(side*.17,.306,-.044,.027,.086,.079,H);
+    oval(side*.078,.239,-.155,.055,.032,.018,0xd69b7a,0,side*.18);
+    oval(side*.078,.241,-.166,.046,.023,.016,0xfff8eb,0,side*.18);
+    oval(side*.076,.242,-.180,.017,.020,.007,0x255d39);
+    oval(side*.076,.242,-.184,.011,.014,.005,0x528e4a);
+    oval(side*.076,.242,-.189,.007,.011,.004,black);
+    oval(side*.076-.005,.249,-.192,.004,.005,.002,white);
+    seam(0x825345,.006,[side*.035,.242,-.17],[side*.078,.265,-.182],[side*.122,.248,-.154]);
+    seam(0xc38b70,.004,[side*.035,.239,-.17],[side*.078,.218,-.177],[side*.122,.243,-.154]);
+    seam(H,.010,[side*.032,.281,-.177],[side*.087,.29,-.165],[side*.136,.282,-.124]);
+    oval(side*.111,.178,-.125,.035,.021,.012,0xe4a17e,0,side*.47);
    }else{
-    oval(s*.145,.286,-.39,.148,.159,.139,white);
-    oval(s*.134,.292,-.528,.019,.021,.012,black);
-    seam(H,.009,[s*.092,.467,-.37],[s*.15,.483,-.34],[s*.208,.46,-.315]);
-    oval(s*.036,.141,-.434,.019,.024,.012,white)
+    // Rounded inset eye sockets, eyelids and coherent pupils at the same height.
+    oval(side*.136,.304,-.375,.138,.154,.102,0xd99068,0,side*.18);
+    oval(side*.136,.308,-.399,.118,.127,.087,0xfff9ee,0,side*.16);
+    oval(side*.123,.309,-.482,.033,.041,.015,0x553824);
+    oval(side*.123,.310,-.494,.018,.025,.007,0x161015);
+    oval(side*.123-.009,.325,-.500,.009,.012,.004,white);
+    seam(0xaa6c53,.009,[side*.034,.329,-.443],[side*.128,.438,-.416],[side*.235,.34,-.381]);
+    seam(H,.012,[side*.065,.471,-.366],[side*.145,.493,-.337],[side*.226,.469,-.292]);
+    oval(side*.036,.141,-.434,.019,.024,.012,white);
+    oval(side*.235,.175,-.345,.064,.043,.025,0xe9a173,0,side*.35);
    }
+  }
+  for(const s of [-1,1]){
    group('arm'+s);
    const a=ben?.083:.059;
    oval(0,0,0,a,a,a,ben?J:F);
@@ -1085,10 +1216,15 @@ function makeBody(id){
     contour(black,[[-.31,.084,.088],[-.209,.084,.088]]);
     oval(-.079,-.26,-.019,.034,.065,.066,0x485259);oval(-.108,-.26,-.019,.013,.045,.045,0x72ff2e)
    }
-   oval(0,-.356,0,.059,.086,.069,F);oval(-s*.037,-.344,-.054,.026,.05,.03,F);
+   oval(0,-.356,0,.059,.071,.056,F);oval(-s*.037,-.344,-.047,.021,.046,.023,F);
+   for(let j=0;j<4;j++)oval(0,-.408+.005*Math.abs(j-1),-.031+j*.02,.023,.031,.011,F);
    group('thigh'+s);
    contour(P,[[ben?-.49:-.23,.105,.105],[-.12,.113,.119],[.028,.112,.124]]);
    if(!ben)contour(F,[[-.5,.063,.063],[-.19,.068,.068]]);
+   if(ben){
+    seam(0x1d2d5e,.005,[s*.095,-.46,-.027],[s*.108,-.22,-.035],[s*.107,-.04,-.044]);
+    seam(0x52629c,.004,[0,-.09,-.122],[s*.065,-.13,-.096],[s*.10,-.18,-.061]);
+   }else contour(0xa72230,[[-.243,.105,.105],[-.22,.108,.107]]);
    group('shin'+s);
    const b=ben?.093:.063;
    oval(0,0,0,b,b,b,ben?P:F);contour(ben?P:F,[[-.475,b,b],[-.37,b*.87,b*.88],[-.13,b*1.06,b*1.08],[0,b,b]]);
@@ -1096,7 +1232,12 @@ function makeBody(id){
    group('shoe'+s);
    oval(0,-.034,-.066,ben?.108:.136,.102,.212,ben?white:Y);
    oval(0,-.099,-.066,ben?.112:.14,.046,.218,ben?0x34383d:0xe49a0c);
-   if(ben)for(let j=0;j<3;j++)strip(0,.045-j*.01,-.131-j*.026,.108,.017,.015,0x787e83)
+   if(ben){
+    for(let j=0;j<4;j++)strip(0,.039-j*.009,-.116-j*.022,.094,.009,.011,0xbfc4c7);
+    seam(0x9b9fa4,.006,[-.081,-.043,-.1],[-.071,-.035,-.193],[0,-.028,-.264],[.071,-.035,-.193],[.081,-.043,-.1]);
+   }else{
+    seam(0xd9a31b,.007,[-.096,-.018,-.122],[0,-.007,-.241],[.096,-.018,-.122]);
+   }
   }
   for(const [name,v] of Object.entries(data)){
    const g=new T.BufferGeometry();
@@ -1489,7 +1630,7 @@ function buildSkin(parentRig,id){
  const root=new T.Group();root.scale.set(1.04,.812,1);root.position.y=-.151;parentRig.add(root);
  const geo=bodies[id]??=makeBody(id);
  function bone(parent,name,x,y,z=0){
-  const pivot=new T.Group(),surface=new T.Mesh(geo[name],id===12?basalt:peopleMat);
+  const pivot=new T.Group(),surface=new T.Mesh(geo[name],id===12?basalt:id>=9&&id<=11?premiumMat:peopleMat);
   surface.castShadow=true;surface.receiveShadow=true;pivot.add(surface);pivot.position.set(x,y,z);parent.add(pivot);return pivot
  }
  const p=bone(root,'pelvis',0,.05),upper=bone(p,'chest',0,.31),head=bone(upper,'head',0,id>=6?.47:.43,-.008);
@@ -1512,13 +1653,20 @@ function buildSkin(parentRig,id){
     a.position.y=.645;
    }else{
     a.scale.set(.86,1,.86);
-    ignite(a.userData.joint,0,-.285,.036,.37,.56);
+    const phase=s<0?2.7:6.1;
+    ignite(a.userData.joint,0,-.205,.045,.34,.58,phase);
+    sparks(a.userData.joint,0,-.345,.03,.34,.68,phase,.73);
    }
   }
   if(id===12){
-   ignite(head,0,.408,.019,.81,1.04);
-   ignite(head,0,.371,.13,.55,.86);
-   for(const l of ls)ignite(l.userData.ankle,0,.075,.04,.32,.44)
+   ignite(head,0,.705,.016,.79,.86,0.3);
+   ignite(head,0,.602,.112,.51,.62,4.8);
+   sparks(head,0,.39,.015,.69,1.01,1.4,1.04);
+   for(const l of ls){
+    const phase=l.position.x<0?8.7:3.3;
+    ignite(l.userData.ankle,0,.095,.04,.33,.48,phase);
+    sparks(l.userData.ankle,0,-.03,.025,.24,.39,phase,.65);
+   }
   }
  }
  return {p,upper,head,ls,as}
@@ -2065,8 +2213,8 @@ function togglePause(){if(!running||dying||splitChild||offering)return;
  ['Favela Surf','Super salto e rastro de spray',750,'#ffe057'],
  ['Clássica','Escudo e propulsores duplos',0,'#61ddff']
 ];
-for(const key of ['superBoxes','keys','launches','boosts','cups'])if(!Number.isSafeInteger(profile[key])||profile[key]<0)profile[key]=0;
-delete profile.useBoost;delete profile.useLaunch;delete profile.hunt;delete profile.tokens;delete profile.tokenGift1000V1;
+for(const key of ['superBoxes','launches','boosts','cups'])if(!Number.isSafeInteger(profile[key])||profile[key]<0)profile[key]=0;
+delete profile.keys;delete profile.useBoost;delete profile.useLaunch;delete profile.hunt;delete profile.tokens;delete profile.tokenGift1000V1;
 if(!Number.isInteger(profile.superAds)||profile.superAds<0||profile.superAds>4)profile.superAds=0;
 if(!Number.isSafeInteger(profile.stock)||profile.stock<0)profile.stock=5;
 if(!Number.isSafeInteger(profile.crates)||profile.crates<0)profile.crates=1;
@@ -2383,6 +2531,9 @@ function shop(){
 function storeImage(i){
  const cache=decks?thumbnails:portraits;if(cache[i])return cache[i];
  const m=decks?model(i):new T.Group();
+ const premium=!decks&&i>=9&&i<=12;
+ const pw=decks?372:premium?512:256,ph=decks?240:pw;
+ if(pr.domElement.width!==pw||pr.domElement.height!==ph)pr.setSize(pw,ph,false);
  if(!decks){
   const preview=buildSkin(m,i);
   preview.as.forEach(a=>{a.rotation.z=Math.sign(a.position.x)*.13;a.rotation.x=-.11;a.userData.joint.rotation.x=.3});
@@ -2395,15 +2546,19 @@ function storeImage(i){
   }
   if(i===12)for(const a of preview.as)a.rotation.z=Math.sign(a.position.x)*.25;
   if(i>=6){m.scale.setScalar(i===12?.765:i===11?.85:i===10?.81:i===SANTA?.82:.92);m.position.y=-.025}
-  m.rotation.y=i===6?.42:-.14;preview.ls[0].rotation.x=.085;preview.ls[1].rotation.x=-.075;
+  m.rotation.y=i===6?.42:premium?-.035:-.14;preview.ls[0].rotation.x=.085;preview.ls[1].rotation.x=-.075;
  }
  ps.add(m);
  if(decks){
   frontLight.visible=false;pc.aspect=1.55;
   const tail=i===4||i===7;
   pc.position.set(-1.85,tail?5.04:3.44,1.22);pc.lookAt(0,0,tail?.55:.06)
- }else{frontLight.visible=true;pc.aspect=1;pc.position.set(0,.31,-3.88);pc.lookAt(0,.11,0)}
+ }else{frontLight.visible=true;pc.aspect=1;pc.position.set(0,i===12&&!decks?.28:premium?.18:.31,i===12&&!decks?-4.10:premium?-3.65:-3.88);pc.lookAt(0,i===12&&!decks?.13:premium?-.06:.11,0)}
+ const previousFront=frontLight.intensity,previousBack=pl.intensity,previousHeat=heatClock.value;
+ if(premium&&i===12)heatClock.value=1.27;
+ if(premium){frontLight.intensity=1.85;pl.intensity=2.2}
  pc.updateProjectionMatrix();pr.render(ps,pc);
+ frontLight.intensity=previousFront;pl.intensity=previousBack;heatClock.value=previousHeat;
  cache[i]=pr.domElement.toDataURL();ps.remove(m);
  return cache[i]
 }
@@ -2414,7 +2569,7 @@ function showBoosts(){
  <p>Comece voando por 5 segundos com o jetpack.</p>
  <button id="buyLaunch" ${profile.wallet<launchCost?'disabled':''}>Comprar 1 · ${launchCost} moedas</button>
  <p>Escolha se quer ativar ao iniciar uma corrida Normal.</p></article>
- <p>${profile.keys} chaves para reviver · ${profile.cups} troféus</p>
+ <p>${profile.cups} troféus</p>
  </section>`;
  const hint=elStore('shopHelp');
  hint.textContent=profile.wallet<launchCost?'Faltam '+currency(launchCost-profile.wallet)+' moedas para comprar uma largada.':'Cada ativação consome uma unidade.';
@@ -2449,7 +2604,7 @@ function stockPanel(){
  update();catalog.prepend(row)
 }
 function showBoards(){
- elStore('skinTab').textContent=omniOpen?'‹ Personagens':'Personagens';
+ elStore('skinTab').textContent='Personagens';
 
  const old=catalog.scrollTop;
  elStore('balance').textContent=currency(profile.wallet);
@@ -2459,26 +2614,30 @@ function showBoards(){
  elStore('skinTab').setAttribute('aria-pressed',!decks&&!boostShop);elStore('deckTab').setAttribute('aria-pressed',decks);
  if(boostShop){showBoosts();return}
  filterKeys.forEach((b,n)=>b.setAttribute('aria-pressed',storeFilter===n));
- const active=decks?profile.board:omniOpen?chosenLook():profile.selected,owned=decks?profile.boards:profile.owned;
+ const active=decks?profile.board:chosenLook(),owned=decks?profile.boards:profile.owned;
  const items=(decks?boards:skins).map((v,i)=>{
-  let [name,desc,cost,tint]=decks?v:[v.name,i===BEN?(omniOpen?'Forma humana':'Omnitrix'):isForm(i)?'Transformação':'',v.price,i===BEN||isForm(i)?'#8bff56':'#51caba'];
+  let [name,desc,cost,tint]=decks?v:[v.name,i===BEN?'Forma humana · Omnitrix':isForm(i)?'Transformação do Ben 10':'',v.price,i===BEN||isForm(i)?'#8bff56':'#51caba'];
   return {i,name,desc,cost,tint,have:owned.includes(i)||cost===0}
- }).filter(v=>decks||(omniOpen?(v.i===BEN||isForm(v.i)):!isForm(v.i))).filter(v=>!storeFilter||!v.have).sort((a,b)=>Number(b.i===active)-Number(a.i===active)||Number(b.have)-Number(a.have)||a.cost-b.cost);
+ }).filter(v=>!storeFilter||!v.have).sort((a,b)=>{
+  if(!decks){
+   const family=v=>v.i===BEN||isForm(v.i),af=family(a),bf=family(b);
+   if(af!==bf)return Number(bf)-Number(af);
+   if(af&&bf)return a.i-b.i;
+  }
+  return Number(b.i===active)-Number(a.i===active)||Number(b.have)-Number(a.have)||a.cost-b.cost;
+ });
  catalog.replaceChildren();
+ const family=document.createElement('section');
+ family.className='omniFamily';family.setAttribute('aria-label','Ben 10 e transformações');
+ if(!decks&&items.some(v=>v.i===BEN||isForm(v.i)))catalog.append(family);
  elStore('storeCount').textContent=items.length+(items.length===1?' item':' itens');
- elStore('shopHelp').textContent=omniOpen?'Omnitrix • Escolha a forma inicial. Na corrida solo, use T ou toque no relógio.':decks?'Espaço ou dois toques • Até 30 s de proteção • Recarga de 10 s':'Escolha um personagem para a próxima corrida.';
+ elStore('shopHelp').textContent=decks?'Espaço ou dois toques • Até 30 s de proteção • Recarga de 10 s':'Ben 10 e suas transformações ficam juntos. Na corrida solo, use T ou toque no relógio para trocar de forma.';
  if(!items.length)catalog.innerHTML='<div class="emptyState">Você já tem todos os itens desta categoria.</div>';
  for(const {i,name,desc,cost,tint,have} of items){
   const b=document.createElement('button'),on=i===active;
   b.dataset[decks?'board':'skin']=i;b.className='product'+(have?' owned':'')+(on?' active':'');
   b.style.setProperty('--glow',tint+'42');b.disabled=on;
   const art=storeImage(i);
-  if(!decks&&!omniOpen&&i===BEN&&have){
-   b.disabled=false;
-   b.innerHTML='<div class="art"><img alt="" src="'+art+'"></div><span class="info"><strong>Ben 10</strong><small>'+(on?'Em uso · ':'')+ (isForm(profile.benForm)?skins[profile.benForm].name:'Forma humana')+'</small><span class="priceLabel">Omnitrix ›</span></span>';
-   b.onclick=()=>{omniOpen=true;storeFilter=0;showBoards();catalog.scrollTop=0};
-   catalog.append(b);continue
-  }
   if(!decks&&i===SANTA&&!have){
     b.innerHTML='<div class="art"><img alt="" src="'+art+'"></div><span class="info"><strong>Papai Noel</strong><small>Especial de Natal</small><span class="priceLabel">'+snowCount()+'/16 hoje</span></span>';
     b.onclick=()=>{boardShop.close();showGift()};catalog.append(b);continue
@@ -2493,11 +2652,11 @@ function showBoards(){
    }
    if(decks)profile.board=i;else{
     if(i===BEN||isForm(i)){
-     profile.selected=BEN;profile.benForm=i;omniOpen=true;storeFilter=0
+     profile.selected=BEN;profile.benForm=i;omniOpen=false;storeFilter=0
     }else profile.selected=i;
     applySkin()
    }
-   saveProfile();purchase.close();shop();elStore('shopHelp').textContent=omniOpen?name+' equipado • Troque de forma com T ou pelo relógio na corrida solo.':name+' em uso na próxima corrida.';
+   saveProfile();purchase.close();shop();elStore('shopHelp').textContent=!decks&&(i===BEN||isForm(i))?name+' equipado • Troque de forma com T ou pelo relógio na corrida solo.':name+' em uso na próxima corrida.';
    catalog.scrollTop=0
   }
   b.onclick=()=>{
@@ -2506,11 +2665,12 @@ function showBoards(){
    elStore('itemDesc').textContent=!decks&&isForm(i)?'Transformação permanente do Ben 10':desc||'Personagem';
    elStore('cost').textContent=currency(cost)+' moedas';
    const diff=profile.wallet-cost;
-   elStore('leftover').textContent=diff<0?'Faltam '+currency(-diff)+' moedas.':'Saldo após a compra: '+currency(diff);
-   elStore('commit').disabled=diff<0;elStore('commit').onclick=equip;
+   const requiresBen=!decks&&isForm(i)&&!owned.includes(BEN);
+   elStore('leftover').textContent=requiresBen?'Desbloqueie o Ben 10 primeiro.':diff<0?'Faltam '+currency(-diff)+' moedas.':'Saldo após a compra: '+currency(diff);
+   elStore('commit').disabled=requiresBen||diff<0;elStore('commit').onclick=equip;
    purchase.showModal()
   };
-  catalog.append(b)
+  (!decks&&(i===BEN||isForm(i))?family:catalog).append(b)
  }
  if(decks)stockPanel();catalog.scrollTop=old
 }
@@ -2803,7 +2963,7 @@ reviveUI.innerHTML=`<style>
 #reviveUI strong{color:#74fbdc;letter-spacing:1px;font-size:14px}
 #reviveUI button{width:100%;padding:14px 2px;margin:6px 0 0;border:0;border-radius:13px;background:#ffda55;color:#102232;font:850 16px system-ui;cursor:pointer}
 #reviveUI #leaveRun{box-shadow:none;margin-top:12px;background:transparent;color:#e2f2fc;font-weight:650}
-</style><section role="dialog" aria-modal="true" aria-labelledby="continueTitle"><strong></strong><div id="revClock">5</div><h2 id="continueTitle">Mais uma chance?</h2><p>Assista ao anúncio para reviver e manter seu resultado. Uma vez por corrida.</p><button id="watchRun">Assistir e reviver</button><button id="keyRun">Usar chave</button><button id="leaveRun">Encerrar corrida</button></section>`;
+</style><section role="dialog" aria-modal="true" aria-labelledby="continueTitle"><strong></strong><div id="revClock">5</div><h2 id="continueTitle">Mais uma chance?</h2><p>Assista ao anúncio para reviver e manter seu resultado. Uma vez por corrida.</p><button id="watchRun">Assistir e reviver</button><button id="leaveRun">Encerrar corrida</button></section>`;
 document.body.append(reviveUI);
 function offerContinue(){elStore('boxNotice').hidden=true;
  if(duel||revived){finish();return}
@@ -2816,12 +2976,8 @@ function offerContinue(){elStore('boxNotice').hidden=true;
   clearTimeout(timeout);clearInterval(clock);
   reviveUI.querySelector('strong').textContent=noCoinMode?'NO COIN · '+formatNoCoin(runSeconds*1000):Math.floor(score).toLocaleString('pt-BR')+' PONTOS';
   watch.disabled=!ready;
-  const useKey=elStore('keyRun');useKey.hidden=!profile.keys;
-  useKey.textContent='Reviver por 1 chave · Tenho '+profile.keys;
-  useKey.onclick=()=>{if(started||closed||!profile.keys||performance.now()>=deadline)return;profile.keys--;saveProfile();earned=true;done()};
   watch.textContent=ready?'Assistir e reviver':'Anúncio indisponível';
   info.textContent=ready?'Quer assistir a um anúncio para reviver e manter seu resultado? Uma vez por corrida.':'Sem anúncio disponível agora. Seu resultado será salvo ao encerrar.';
-  if(profile.keys)info.textContent=ready?'Assista ao anúncio ou use uma chave para continuar.':'Sem anúncio agora. Use uma chave para continuar.';
   deadline=performance.now()+5000;
   const tick=()=>{const ms=Math.max(0,deadline-performance.now());dial.textContent=Math.ceil(ms/1000);dial.style.setProperty('--left',ms*.072+'deg');if(!ms)done()};
   reviveUI.hidden=false;skip.onclick=done;tick();clock=setInterval(tick,50);timeout=setTimeout(done,5000);
@@ -4526,9 +4682,8 @@ function vLocked(i){return !isForm(i)&&i!==SANTA&&skins[i].price>0&&!profile.own
 function rewards(superior){
  const rare=!!superior,skin=lockedSkins().length?(rare?10:4):0;
  return [
- ['wallet','moedas',rare?29.9:34.99,rare?[300,500,1000]:[50,100,150]],
+ ['wallet','moedas',rare?39.9:44.99,rare?[300,500,1000]:[50,100,150]],
  ['stock','pranchas',(rare?25:26)-skin,rare?[8,12,20]:[2,3,5]],
- ['keys','chaves',10,rare?[3,5]:[1,2]],
  ['launches','largadas aéreas',rare?19:17,rare?[2,3]:[1]],
  ['boosts','multiplicadores ×2',8,rare?[2,3]:[1]],
 
@@ -4572,7 +4727,7 @@ unpack.onclick=()=>{
  const n=pick(a);let prize;
  if(id==='skin'){const i=pick(lockedSkins());profile.owned.push(i);prize='Nova skin · '+skins[i].name}
  else if(id==='jackpot'){profile.wallet+=n;prize='JACKPOT! +'+currency(n)+' moedas'}
- else{profile[id]+=n;prize='+'+n+' '+(n===1?({keys:'chave',launches:'largada aérea',boosts:'multiplicador ×2',cups:'troféu'}[id]||name):name)}
+ else{profile[id]+=n;prize='+'+n+' '+(n===1?({launches:'largada aérea',boosts:'multiplicador ×2',cups:'troféu'}[id]||name):name)}
  profile[key]--;saveProfile();lootState(prize);
  elStore('chestArt').animate([{transform:'scale(.74) rotate(-9deg)'},{transform:'scale(1.15) rotate(5deg)'},{transform:'scale(1)'}],{duration:420})
 };
@@ -4801,8 +4956,6 @@ body #loot.super{--rim:#ca7bff;--face:#5923bd;background:radial-gradient(ellipse
 #dropTable>div{display:flex;justify-content:space-between;gap:6px;padding:8px 0;border-bottom:1px solid #ffffff20}
 #loot #kit label{padding:15px;align-items:center;font-size:15px}
 #loot #dropTable small{display:block;color:#c1d3e6;margin:8px 0;letter-spacing:0}
-#reviveUI #keyRun{background:#7af0d5;box-shadow:none;margin-top:12px}
-#reviveUI #keyRun[hidden]{display:none}
 @media(max-width:440px){body #boutique .choiceRow button{font-size:14px;padding-inline:1px}}
 #menu #extras [data-tab=ranking]{grid-column:1/-1;grid-row:1;font-size:16px;color:#ffe18b}#menu #extras #boxOpen{grid-column:1/-1}#hub{z-index:1000}#hub article{min-width:0;overflow-y:auto;touch-action:pan-y}#hub .rankEntry span{min-width:0}#hub .rankStatus{overflow-wrap:anywhere}
 #menu #extras #boxOpen{background:linear-gradient(120deg,#173878,#172343);border-color:#be90ff8c;color:#f3e3ff;padding:5px}
