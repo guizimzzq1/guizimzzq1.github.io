@@ -4150,6 +4150,28 @@ function playFall(f){
  cam.position.x=T.MathUtils.lerp(fallCam.x,player.position.x+dir*(mobileDevice?.95:1.92),zoom);
  cam.lookAt(player.position.x*(.55+.45*zoom),deathBase+1-.24*zoom,-2+2.4*zoom);
 }
+// Playgama Standalone Ad SDK v0.3: load only when a revival is offered.
+let playgamaReviveSDK;
+function loadPlaygamaReviveSDK(){
+ if(playgamaReviveSDK)return playgamaReviveSDK;
+ playgamaReviveSDK=new Promise((resolve,reject)=>{
+  let initializing=false;
+  const init=async()=>{
+   if(initializing)return;initializing=true;
+   try{await window.pgAds.init({gameId:'subway-rursh'});resolve(window.pgAds)}
+   catch(error){reject(error)}
+  };
+  if(window.pgAds){init();return}
+  window.pgAdsCallbacks=window.pgAdsCallbacks||[];
+  window.pgAdsCallbacks.push(init);
+  const script=document.createElement('script');
+  script.async=true;
+  script.src='https://playgama.com/ads/v0.3.js?clid=p_dfd85179-dbeb-4720-8efc-44ff72a9fa3e';
+  script.onerror=()=>reject(new Error('Playgama SDK indisponível'));
+  document.head.appendChild(script);
+ });
+ return playgamaReviveSDK;
+}
 let revived=false,offering=false;
 const reviveUI=document.createElement('div');
 reviveUI.id='reviveUI';reviveUI.hidden=true;
@@ -4163,10 +4185,10 @@ reviveUI.innerHTML=`<style>
 </style><section role="dialog" aria-modal="true" aria-labelledby="continueTitle"><strong></strong><div id="revClock">5</div><h2 id="continueTitle">Mais uma chance?</h2><p>Assista ao anúncio para reviver e manter seu resultado. Uma vez por corrida.</p><button id="watchRun">Assistir e reviver</button><button id="leaveRun">Encerrar corrida</button></section>`;
 document.body.append(reviveUI);
 function offerContinue(){elStore('boxNotice').hidden=true;
- if(duel||revived){finish();return}
- running=false;watchState();offering=true;touch=null;
+ if(splitChild||duel||revived){finish();return}
+ running=false;watchState();offering=true;touch=null;pauseTrack();
  const watch=reviveUI.querySelector('#watchRun'),skip=reviveUI.querySelector('#leaveRun');
- let closed=false,earned=false,started=false,shown=false,timeout,clock,deadline;
+ let closed=false,earned=false,started=false,shown=false,timeout,clock,deadline,pgActive=true;
  const info=reviveUI.querySelector('p'),dial=elStore('revClock');
  function promptRevive(ready){
   if(closed||started)return;
@@ -4181,7 +4203,7 @@ function offerContinue(){elStore('boxNotice').hidden=true;
  }
  function done(){
   if(closed)return;
-  closed=true;clearInterval(clock);offering=false;clearTimeout(timeout);reviveUI.hidden=true;watch.onclick=skip.onclick=null;
+  closed=true;pgActive=false;clearInterval(clock);offering=false;clearTimeout(timeout);reviveUI.hidden=true;watch.onclick=skip.onclick=null;
   if(!earned){finish();return}
   revived=true;wallRecoil=null;clearCrash();clearTunnel();jet=flightBlend=0;wasJetActive=false;
   for(const o of objects)releaseObject(o.g);objects.length=0;
@@ -4199,21 +4221,58 @@ function offerContinue(){elStore('boxNotice').hidden=true;
   cam.position.set(0,mobileDevice?4.6:5.8,mobileDevice?8.1:10);cam.lookAt(0,1,mobileDevice?-5:-12);
   running=true;paused=false;watchState();last=performance.now();playMusic();updateHeartbeat()
  }
- if(!window.h5AdsReady||!navigator.onLine){promptRevive(false);return}
+ function fallbackGoogle(){
+  if(closed||started||shown||!pgActive)return;
+  pgActive=false;clearTimeout(timeout);
+  if(!window.h5AdsReady||!navigator.onLine){promptRevive(false);return}
  timeout=setTimeout(()=>{if(!shown){shown=true;promptRevive(false)}},1800);
  try{window.adBreak({type:'reward',name:'reviver-corrida',
  beforeReward:show=>{
   if(closed||shown)return;shown=true;promptRevive(true);
   watch.onclick=()=>{
    if(closed||started||performance.now()>=deadline)return;clearInterval(clock);clearTimeout(timeout);started=true;reviveUI.hidden=true;
-   timeout=setTimeout(done,12000);
+   timeout=setTimeout(done,180000);
    try{show()}catch{done()}
   }
  },
- beforeAd:()=>{clearTimeout(timeout);pauseTrack()},
+ beforeAd:()=>{pauseTrack()},
  adViewed:()=>{if(started&&!closed)earned=true},
  adDismissed:()=>{earned=false},
- afterAd:()=>{},adBreakDone:()=>{if(started)done();else if(!shown){shown=true;promptRevive(false)}}})}catch{promptRevive(false)}
+ afterAd:()=>{},adBreakDone:()=>{if(started)done();else if(!shown){shown=true;promptRevive(false)}}})}catch{if(!shown){shown=true;promptRevive(false)}}
+ }
+ if(!navigator.onLine){promptRevive(false);return}
+ // Let the player leave immediately while an ad is being prepared.
+ reviveUI.querySelector('strong').textContent=noCoinMode?'NO COIN · '+formatNoCoin(runSeconds*1000):Math.floor(score).toLocaleString('pt-BR')+' PONTOS';
+ watch.disabled=true;watch.onclick=null;watch.textContent='Carregando anúncio…';
+ info.textContent='Procurando um vídeo para reviver. Você pode encerrar a corrida agora.';
+ dial.textContent='…';reviveUI.hidden=false;skip.onclick=done;
+ timeout=setTimeout(fallbackGoogle,8000);
+ (async()=>{
+  try{
+   const sdk=await loadPlaygamaReviveSDK();
+   if(!pgActive||closed)return;
+   const ad=await sdk.requestOutOfPageAd('rewarded');
+   if(!pgActive||closed)return;
+   const ready=()=>{
+    if(!pgActive||closed||shown||started)return;
+    shown=true;promptRevive(true);
+    watch.onclick=()=>{
+     if(!pgActive||closed||started||performance.now()>=deadline)return;
+     if(ad.state!=='ready'){earned=false;done();return}
+     clearInterval(clock);clearTimeout(timeout);started=true;reviveUI.hidden=true;
+     // Never grant a revival merely for opening or closing an ad.
+     timeout=setTimeout(()=>{earned=false;done()},180000);
+     try{ad.show()}catch{earned=false;done()}
+    };
+   };
+   ad.addEventListener('ready',ready);
+   ad.addEventListener('empty',()=>{if(!pgActive||closed)return;if(started||shown){earned=false;done()}else fallbackGoogle()});
+   ad.addEventListener('rewarded',()=>{if(pgActive&&started&&!closed)earned=true});
+   ad.addEventListener('closed',()=>{if(!pgActive||closed)return;if(started||shown)done();else fallbackGoogle()});
+   if(ad.state==='ready')ready();
+   else if(ad.state==='empty'||ad.state==='closed')fallbackGoogle();
+  }catch{fallbackGoogle()}
+ })();
 }
 // A mirror replays controls for smooth motion. Only its owner can report a fatal hit.
 function runnerPacket(){
