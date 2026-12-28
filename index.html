@@ -227,12 +227,14 @@ body #loot.super{--rim:#ca7bff;--face:#5923bd;background:radial-gradient(ellipse
 #superSteps b{color:#ffda64}
 #superSteps progress{display:block;width:100%;height:10px;margin:8px 0 0;accent-color:#ffce53}
 #loot{max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
-#benOffer{margin-top:12px;padding:12px;background:linear-gradient(135deg,#173529,#0b241d);border:1px solid #83ee9d70;border-radius:15px;text-align:left}
-#benOffer header{display:flex;justify-content:space-between;gap:10px;color:#f0ffe7;font:850 14px system-ui;align-items:center}
+#benOffer{grid-column:1/-1;margin:0;padding:12px;background:linear-gradient(135deg,#173529,#0b241d);border:1px solid #83ee9d70;border-radius:15px;text-align:left}
+#benOffer .benOfferHead{display:flex;justify-content:space-between;gap:10px;color:#f0ffe7;font:850 14px system-ui;align-items:center}
 #benOffer b{color:#a2f5a2;white-space:nowrap}
 #benOffer p{min-height:0;margin:6px 0 10px;color:#cfe9d4}
 #benOffer progress{width:100%;height:11px;accent-color:#66eb88;display:block}
-#loot #benAd{display:block;width:100%;margin:10px 0 0;padding:12px 5px;background:#78ed95;color:#092419;border:0;border-radius:10px;font:850 14px system-ui;box-shadow:none}
+#benOffer #benMsg{min-height:0;margin:7px 0 0;color:#d9f3df;font:650 12px system-ui}
+#benOffer #benMsg:empty{display:none}
+#boutique #benAd{display:block;width:100%;margin:10px 0 0;padding:12px 5px;background:#78ed95;color:#092419;border:0;border-radius:10px;font:850 14px system-ui;box-shadow:none}
 #boxSponsors{margin-top:10px;background:#102138;border-radius:12px;padding:8px;overflow:hidden}
 #boxSponsors small{font:650 10px system-ui;color:#a7bdd5}
 #boxSponsors iframe{width:100%;height:210px;border:0;display:block;background:transparent;}
@@ -3857,6 +3859,7 @@ function showBoards(){
    catalog.scrollTop=0
   }
   b.onclick=()=>{
+   if(adPending)return;
    if(have){equip();giftLabel();return}
    elStore('largeItem').src=storeImage(i);elStore('itemTitle').textContent=name;
    elStore('itemDesc').textContent=!decks&&isForm(i)?'Transformação permanente do Ben 10':desc||'Personagem';
@@ -3870,10 +3873,12 @@ function showBoards(){
   (!decks&&(i===BEN||isForm(i))?family:catalog).append(b);
   if(art===blankArt)pending.push({i,img:b.querySelector('img')})
  }
+ if(!decks&&family.isConnected){family.append(benOffer);benRewardState()}
  if(decks)stockPanel();catalog.scrollTop=old;
  paintCatalog(pending,epoch)
 }
 function openShop(board){
+ if(adPending)return;
  omniOpen=false;
  boostShop=false;decks=board===true;storeFilter=0;
  const w=board?372:mobileDevice?384:512,h=board?240:w;
@@ -3885,7 +3890,7 @@ boardOpen.onclick=elStore('deckTab').onclick=()=>openShop(true);
 shopToggle.onclick=elStore('skinTab').onclick=()=>openShop(false);
 elStore('leaveStore').onclick=()=>boardShop.close();
 elStore('cancelBuy').onclick=()=>purchase.close();
-filterKeys.forEach((b,n)=>b.onclick=()=>{storeFilter=n;showBoards();catalog.scrollTop=0});
+filterKeys.forEach((b,n)=>b.onclick=()=>{if(adPending)return;storeFilter=n;showBoards();catalog.scrollTop=0});
 shop();
 let rideTime=0,recharge=0,shield=0,grace=0,extraJump=false,lastTap=-1000,tapX=0,tapY=0;
 const ridingBoard=()=>rideTime>0&&jet<=0;
@@ -6058,14 +6063,27 @@ document.body.insertAdjacentHTML('beforeend',`<div hidden role="status" id="boxN
 <p id="odds"></p>
 <button id="unpack"></button><div class="boxActions"><button id="buyBox"></button><button id="earnBox">Ver anúncio · +1 caixa</button></div>
 <section id="superSteps" hidden><div><span>5 anúncios por 1 caixa Super</span><b id="superCount"></b></div><progress max="5" aria-label="Anúncios concluídos"></progress></section>
-<section id="benOffer"><header><span>Ben 10 + 2 transformações</span><b id="benCount">0/8</b></header><p>Assista a 8 vídeos completos para desbloquear Ben 10, Quatro Braços e Chama.</p><progress max="8" value="0" aria-label="Vídeos concluídos para Ben 10"></progress><button id="benAd" type="button">Assistir vídeo</button></section>
 <section id="boxSponsors" hidden aria-label="Publicidade das caixas"><small>PUBLICIDADE</small><div id="sponsorFrame"></div></section>
 <details><summary>Prêmios e chances</summary><div id="dropTable"></div></details></div>
 </dialog>`);
 const loot=elStore('loot'),unpack=elStore('unpack'),adBox=elStore('earnBox'),buyBox=elStore('buyBox'),boxTabs=[...elStore('boxTabs').children];
 const boxPrices=[3000,50000];let pageBox=0,adPending=false,lootAdTask=null;
-const benAd=elStore('benAd'),benOffer=elStore('benOffer'),benRewardIds=[BEN,...forms];
+const benOffer=document.createElement('section');
+benOffer.id='benOffer';benOffer.setAttribute('aria-label','Recompensa Ben 10');
+benOffer.innerHTML='<div class="benOfferHead"><span>Ben 10 + 2 transformações</span><b id="benCount">0/8</b></div><p>Assista a 8 vídeos completos para desbloquear Ben 10, Quatro Braços e Chama.</p><progress max="8" value="0" aria-label="Vídeos concluídos para Ben 10"></progress><button id="benAd" type="button">Assistir vídeo</button><p id="benMsg" role="status" aria-live="polite"></p>';
+const benAd=benOffer.querySelector('#benAd'),benRewardIds=[BEN,...forms];
 const hasBenReward=()=>benRewardIds.every(id=>profile.owned.includes(id));
+function benRewardState(message){
+ const unlocked=hasBenReward(),progress=unlocked?8:profile.benAds;
+ benOffer.querySelector('#benCount').textContent=progress+'/8';
+ benOffer.querySelector('progress').value=progress;
+ benAd.disabled=adPending||unlocked;
+ benAd.textContent=unlocked?'Desbloqueado':'Assistir vídeo';
+ if(lootAdTask?.kind==='ben'&&lootAdTask.stage==='ready'){benAd.disabled=false;benAd.textContent='Assistir vídeo agora'}
+ if(message!==undefined)benOffer.querySelector('#benMsg').textContent=message;
+}
+function rewardScreenState(kind,message){if(kind==='ben')benRewardState(message);else lootState(message)}
+
 function grantLootReward(kind,box){
  if(kind==='ben'){
   if(hasBenReward())return 'Ben 10 e as transformações já estão desbloqueados!';
@@ -6103,29 +6121,33 @@ function handleLootAd(kind){
   return
  }
  if(kind==='ben'&&hasBenReward())return;
- if(!navigator.onLine){lootState('Sem internet. Tente novamente quando estiver conectado.');return}
- const task=lootAdTask={kind,box:pageBox,stage:'loading',provider:'playgama',earned:false,finished:false,button:kind==='ben'?benAd:adBox};
- adPending=true;lootState('Procurando um vídeo disponível…');
+ if(!navigator.onLine){rewardScreenState(kind,'Sem internet. Tente novamente quando estiver conectado.');return}
+ const task=lootAdTask={kind,box:pageBox,stage:'loading',provider:'playgama',earned:false,finished:false,button:kind==='ben'?benAd:adBox,surface:kind==='ben'?boardShop:loot,scroll:kind==='ben'?catalog.scrollTop:loot.scrollTop};
+ adPending=true;rewardScreenState(kind,'Procurando um vídeo disponível…');
  const alive=()=>lootAdTask===task&&!task.finished;
  const finish=(earned,message,cancelled=false)=>{
   if(!alive())return;
   task.finished=true;clearTimeout(task.timer);const reopen=task.stage==='playing'&&!cancelled;
   lootAdTask=null;adPending=false;
   const result=earned?grantLootReward(task.kind,task.box):message;
-  if(reopen&&!loot.open&&!running&&!splitActive){loot.showModal();loot.scrollTop=0}
-  lootState(result||'Nenhum vídeo concluído. Sua recompensa não foi alterada.');
+  if(reopen&&!task.surface.open&&!running&&!splitActive){
+   task.surface.showModal();
+   if(task.kind==='ben'){showBoards();catalog.scrollTop=task.scroll}
+   else loot.scrollTop=task.scroll
+  }
+  rewardScreenState(task.kind,result||'Nenhum vídeo concluído. Sua recompensa não foi alterada.');
  };
  task.cancel=()=>finish(false,'Vídeo cancelado.',true);
  const ready=show=>{
   if(!alive()||task.stage!=='loading')return;
-  clearTimeout(task.timer);task.stage='ready';lootState('Vídeo pronto. Toque para assistir e receber a recompensa.');
+  clearTimeout(task.timer);task.stage='ready';rewardScreenState(task.kind,'Vídeo pronto. Toque para assistir e receber a recompensa.');
   task.button.disabled=false;task.button.textContent='Assistir vídeo agora';
   task.timer=setTimeout(()=>finish(false,'O vídeo expirou. Tente novamente.'),45000);
   task.begin=()=>{
    if(!alive()||task.stage!=='ready')return;
    clearTimeout(task.timer);task.stage='playing';task.earned=false;
    task.timer=setTimeout(()=>finish(false,'O vídeo não confirmou a recompensa.'),180000);
-   stopBoxSponsor();if(loot.open)loot.close();
+   if(task.kind==='box')stopBoxSponsor();if(task.surface.open)task.surface.close();
    try{show()}catch(error){finish(false,'Não foi possível abrir o vídeo.')}
   }
  };
@@ -6165,7 +6187,10 @@ benAd.onclick=()=>handleLootAd('ben');
 loot.addEventListener('close',()=>{
  if(loot.open)return;
  stopBoxSponsor();
- if(lootAdTask&&lootAdTask.stage!=='playing')lootAdTask.cancel();
+ if(lootAdTask?.kind==='box'&&lootAdTask.stage!=='playing')lootAdTask.cancel();
+});
+boardShop.addEventListener('close',()=>{
+ if(!boardShop.open&&lootAdTask?.kind==='ben'&&lootAdTask.stage!=='playing')lootAdTask.cancel()
 });
 function lockedSkins(){return skins.map((v,i)=>i).filter(i=>vLocked(i))}
 function vLocked(i){return !isForm(i)&&i!==SANTA&&skins[i].price>0&&!profile.owned.includes(i)}
@@ -6192,10 +6217,6 @@ function lootState(message=''){
  buyBox.disabled=adPending||profile.wallet<cost;buyBox.textContent='Comprar · '+currency(cost);
  adBox.disabled=adPending;
  adBox.textContent=rare?'Ver vídeo · +1 etapa':'Ver vídeo · +1 caixa';
- const unlocked=hasBenReward(),progress=unlocked?8:profile.benAds;
- elStore('benCount').textContent=progress+'/8';
- benOffer.querySelector('progress').value=progress;
- benAd.disabled=adPending||unlocked;benAd.textContent=unlocked?'Desbloqueado':'Assistir vídeo';
  const steps=elStore('superSteps');steps.hidden=!rare;
  steps.querySelector('progress').value=profile.superAds;
  elStore('superCount').textContent=profile.superAds+'/5';
@@ -6225,7 +6246,7 @@ unpack.onclick=()=>{
 };
 adBox.hidden=false;
 elStore('boostTab').insertAdjacentHTML('afterend','<button id="storeCrates">Caixas</button>');
-elStore('storeCrates').onclick=()=>{boardShop.close();boxOpen.click()};
+elStore('storeCrates').onclick=()=>{if(adPending)return;boardShop.close();boxOpen.click()};
 
 
 shop();
