@@ -4228,27 +4228,43 @@ function playFall(f){
  cam.position.x=T.MathUtils.lerp(fallCam.x,player.position.x+dir*(mobileDevice?.95:1.92),zoom);
  cam.lookAt(player.position.x*(.55+.45*zoom),deathBase+1-.24*zoom,-2+2.4*zoom);
 }
-// Playgama Standalone Ad SDK v0.3: load only when a revival is offered.
+// Rewarded videos: one shared initialization, bounded loading, no automatic display.
+const PLAYGAMA_CLID='p_dfd85179-dbeb-4720-8efc-44ff72a9fa3e';
 let playgamaReviveSDK;
 function loadPlaygamaReviveSDK(){
+ if(splitChild)return Promise.reject(Error('Vídeos indisponíveis no X1'));
  if(playgamaReviveSDK)return playgamaReviveSDK;
  playgamaReviveSDK=new Promise((resolve,reject)=>{
-  let initializing=false;
-  const init=async()=>{
-   if(initializing)return;initializing=true;
-   try{await window.pgAds.init({gameId:'subway-rursh'});resolve(window.pgAds)}
-   catch(error){reject(error)}
+  let initializing=false,settled=false,script;
+  const finish=(error,sdk)=>{
+   if(settled)return;settled=true;clearTimeout(timer);
+   if(error){script?.remove();reject(error)}else resolve(sdk);
   };
-  if(window.pgAds){init();return}
+  const timer=setTimeout(()=>finish(Error('Tempo de inicialização do vídeo excedido')),15000);
+  const init=async()=>{
+   if(initializing||settled||!window.pgAds?.init)return;initializing=true;
+   try{
+    const sdk=window.pgAds;
+    await sdk.init({gameId:'subway-rursh'});
+    if(typeof sdk.updateTargeting==='function')sdk.updateTargeting({playgama_clid:PLAYGAMA_CLID,gameId:'subway-rursh'});
+    if(typeof sdk.requestOutOfPageAd!=='function')throw Error('SDK sem vídeo recompensado');
+    finish(null,sdk)
+   }catch(error){finish(error)}
+  };
+  if(window.pgAds?.init){init();return}
   window.pgAdsCallbacks=window.pgAdsCallbacks||[];
   window.pgAdsCallbacks.push(init);
-  const script=document.createElement('script');
-  script.async=true;
-  script.src='https://playgama.com/ads/v0.3.js?clid=p_dfd85179-dbeb-4720-8efc-44ff72a9fa3e';
-  script.onerror=()=>reject(new Error('Playgama SDK indisponível'));
+  script=document.createElement('script');script.async=true;
+  script.src='https://playgama.com/ads/v0.3.js?clid='+PLAYGAMA_CLID;
+  script.onload=init;script.onerror=()=>finish(Error('Playgama SDK indisponível'));
   document.head.appendChild(script);
- }).catch(error=>{playgamaReviveSDK=undefined;throw error});
+ }).catch(error=>{playgamaReviveSDK=undefined;console.warn('Vídeo recompensado:',error.message);throw error});
  return playgamaReviveSDK;
+}
+async function waitGoogleRewardReady(maxWait=6500){
+ const until=performance.now()+maxWait;
+ while(!window.h5AdsReady&&navigator.onLine&&performance.now()<until)await new Promise(resolve=>setTimeout(resolve,200));
+ return !!window.h5AdsReady&&typeof window.adBreak==='function';
 }
 const reviveUI=document.createElement('div');
 reviveUI.id='reviveUI';reviveUI.hidden=true;
@@ -4271,12 +4287,17 @@ function offerContinue(){elStore('boxNotice').hidden=true;
   if(closed||started)return;
   clearTimeout(timeout);clearInterval(clock);
   reviveUI.querySelector('strong').textContent=noCoinMode?'NO COIN · '+formatNoCoin(runSeconds*1000):Math.floor(score).toLocaleString('pt-BR')+' PONTOS';
-  watch.disabled=!ready;
-  watch.textContent=ready?'Assistir e reviver':'Anúncio indisponível';
-  info.textContent=ready?'Quer assistir a um anúncio para reviver e manter seu resultado? Uma vez por corrida.':'Sem anúncio disponível agora. Seu resultado será salvo ao encerrar.';
-  deadline=performance.now()+5000;
-  const tick=()=>{const ms=Math.max(0,deadline-performance.now());dial.textContent=Math.ceil(ms/1000);dial.style.setProperty('--left',ms*.072+'deg');if(!ms)done()};
-  reviveUI.hidden=false;skip.onclick=done;tick();clock=setInterval(tick,50);timeout=setTimeout(done,5000);
+  watch.disabled=false;
+  watch.textContent=ready?'Assistir e reviver':'Tentar vídeo novamente';
+  info.textContent=ready?'Quer assistir a um anúncio para reviver e manter seu resultado? Uma vez por corrida.':'Nenhum vídeo disponível agora. Tente novamente ou encerre para salvar seu resultado.';
+  reviveUI.hidden=false;skip.onclick=done;
+  if(!ready){
+   dial.textContent='—';watch.onclick=()=>{if(closed||started)return;closed=true;pgActive=false;clearTimeout(timeout);clearInterval(clock);offerContinue()};
+   return
+  }
+  deadline=performance.now()+12000;
+  const tick=()=>{const ms=Math.max(0,deadline-performance.now());dial.textContent=Math.ceil(ms/1000);dial.style.setProperty('--left',ms*.03+'deg');if(!ms)done()};
+  tick();clock=setInterval(tick,50);timeout=setTimeout(done,12000);
  }
  function done(){
   if(closed)return;
@@ -4298,11 +4319,12 @@ function offerContinue(){elStore('boxNotice').hidden=true;
   cam.position.set(0,mobileDevice?4.6:5.8,mobileDevice?8.1:10);cam.lookAt(0,1,mobileDevice?-5:-12);
   running=true;paused=false;watchState();last=performance.now();playMusic();updateHeartbeat()
  }
- function fallbackGoogle(){
+ async function fallbackGoogle(){
   if(closed||started||shown||!pgActive)return;
   pgActive=false;clearTimeout(timeout);
-  if(!window.h5AdsReady||!navigator.onLine){promptRevive(false);return}
- timeout=setTimeout(()=>{if(!shown){shown=true;promptRevive(false)}},1800);
+  if(!navigator.onLine||!await waitGoogleRewardReady()){if(!closed)promptRevive(false);return}
+  if(closed||started||shown)return;
+  timeout=setTimeout(()=>{if(!shown){shown=true;promptRevive(false)}},8500);
  try{window.adBreak({type:'reward',name:'reviver-corrida',
  beforeReward:show=>{
   if(closed||shown)return;shown=true;promptRevive(true);
@@ -4323,7 +4345,7 @@ function offerContinue(){elStore('boxNotice').hidden=true;
  watch.disabled=true;watch.onclick=null;watch.textContent='Carregando anúncio…';
  info.textContent='Procurando um vídeo para reviver. Você pode encerrar a corrida agora.';
  dial.textContent='…';reviveUI.hidden=false;skip.onclick=done;
- timeout=setTimeout(fallbackGoogle,8000);
+ timeout=setTimeout(fallbackGoogle,18000);
  (async()=>{
   try{
    const sdk=await loadPlaygamaReviveSDK();
@@ -4335,7 +4357,7 @@ function offerContinue(){elStore('boxNotice').hidden=true;
     shown=true;promptRevive(true);
     watch.onclick=()=>{
      if(!pgActive||closed||started||performance.now()>=deadline)return;
-     if(ad.state!=='ready'){earned=false;done();return}
+     if(ad.state!=='ready'){earned=false;promptRevive(false);return}
      clearInterval(clock);clearTimeout(timeout);started=true;reviveUI.hidden=true;
      // Never grant a revival merely for opening or closing an ad.
      timeout=setTimeout(()=>{earned=false;done()},180000);
@@ -6131,7 +6153,6 @@ document.body.insertAdjacentHTML('beforeend',`<div hidden role="status" id="boxN
 <p id="odds"></p>
 <button id="unpack"></button><div class="boxActions"><button id="buyBox"></button><button id="earnBox">Ver anúncio · +1 caixa</button></div>
 <section id="superSteps" hidden><div><span>5 anúncios por 1 caixa Super</span><b id="superCount"></b></div><progress max="5" aria-label="Anúncios concluídos"></progress></section>
-<section id="boxSponsors" hidden aria-label="Publicidade das caixas"><small>PUBLICIDADE</small><div id="sponsorFrame"></div></section>
 <details><summary>Prêmios e chances</summary><div id="dropTable"></div></details></div>
 </dialog>`);
 const loot=elStore('loot'),unpack=elStore('unpack'),adBox=elStore('earnBox'),buyBox=elStore('buyBox'),boxTabs=[...elStore('boxTabs').children];
@@ -6170,18 +6191,6 @@ function grantLootReward(kind,box){
  }
  profile.crates++;saveProfile();return '+1 caixa Clássica!'
 }
-function stopBoxSponsor(){
- elStore('sponsorFrame').replaceChildren();elStore('boxSponsors').hidden=true;
-}
-function startBoxSponsor(){
- if(!loot.open||splitChild||elStore('sponsorFrame').firstChild)return;
- const frame=document.createElement('iframe');
- frame.title='Publicidade das caixas';
- frame.setAttribute('sandbox','allow-scripts');
- frame.referrerPolicy='strict-origin-when-cross-origin';
- frame.src='./caixas-publicidade.html';
- elStore('sponsorFrame').append(frame);elStore('boxSponsors').hidden=false;
-}
 function handleLootAd(kind){
  const current=lootAdTask;
  if(current){
@@ -6215,14 +6224,15 @@ function handleLootAd(kind){
    if(!alive()||task.stage!=='ready')return;
    clearTimeout(task.timer);task.stage='playing';task.earned=false;
    task.timer=setTimeout(()=>finish(false,'O vídeo não confirmou a recompensa.'),180000);
-   if(task.kind==='box')stopBoxSponsor();if(task.surface.open)task.surface.close();
+   if(task.surface.open)task.surface.close();
    try{show()}catch(error){finish(false,'Não foi possível abrir o vídeo.')}
   }
  };
- const fallback=()=>{
+ const fallback=async()=>{
   if(!alive()||task.stage!=='loading'||task.provider==='google')return;
   task.provider='google';clearTimeout(task.timer);
-  if(!window.h5AdsReady||!window.adBreak){finish(false,'Sem vídeo disponível agora. Tente novamente mais tarde.');return}
+  if(!await waitGoogleRewardReady()){if(alive())finish(false,'Sem vídeo disponível agora. Tente novamente mais tarde.');return}
+  if(!alive()||task.stage!=='loading')return;
   task.timer=setTimeout(()=>finish(false,'Sem vídeo disponível agora. Tente novamente mais tarde.'),8000);
   try{window.adBreak({type:'reward',name:task.kind==='ben'?'ben10-recompensa':task.box?'caixa-super':'caixa-classica',
    beforeReward:show=>{if(alive()&&task.provider==='google')ready(show)},
@@ -6233,7 +6243,7 @@ function handleLootAd(kind){
    adBreakDone:()=>{if(alive()&&task.provider==='google')finish(task.stage==='playing'&&task.earned,'Vídeo não concluído ou indisponível.')}
   })}catch{finish(false,'Vídeo indisponível. Tente mais tarde.')}
  };
- task.timer=setTimeout(fallback,8000);
+ task.timer=setTimeout(fallback,18000);
  (async()=>{
   try{
    const sdk=await loadPlaygamaReviveSDK();
@@ -6254,7 +6264,6 @@ adBox.onclick=()=>handleLootAd('box');
 benAd.onclick=()=>handleLootAd('ben');
 loot.addEventListener('close',()=>{
  if(loot.open)return;
- stopBoxSponsor();
  if(lootAdTask?.kind==='box'&&lootAdTask.stage!=='playing')lootAdTask.cancel();
 });
 boardShop.addEventListener('close',()=>{
@@ -6291,7 +6300,7 @@ function lootState(message=''){
  elStore('dropTable').innerHTML=rewards(rare).map(([id,name,p,a])=>'<div><span>'+a.map(currency).join(' / ')+' '+name+'</span><b>'+p.toLocaleString('pt-BR')+'%</b></div>').join('')+'<small>Valores de uma mesma linha têm chances iguais. Se todas as skins já forem suas, a chance delas passa para pranchas.</small>';
 }
 boxTabs.forEach((b,i)=>b.onclick=()=>{pageBox=i;lootState()});
-boxOpen.onclick=()=>{if(adPending)return;pageBox=profile.superBoxes&&!profile.crates?1:0;lootState();loot.showModal();loot.scrollTop=0;startBoxSponsor()};
+boxOpen.onclick=()=>{if(adPending)return;pageBox=profile.superBoxes&&!profile.crates?1:0;lootState();loot.showModal();loot.scrollTop=0};
 elStore('exitLoot').onclick=()=>loot.close();
 buyBox.onclick=()=>{
  if(adPending)return;
@@ -6319,6 +6328,9 @@ elStore('storeCrates').onclick=()=>{if(adPending)return;boardShop.close();boxOpe
 
 shop();
 document.body.classList.add('rursh-ready');
+if(!splitChild)setTimeout(()=>{
+ if(!running&&!splitActive&&!document.hidden&&navigator.onLine)loadPlaygamaReviveSDK().catch(()=>{});
+},2500);
 if(window.rurshBoot){
  const boot=window.rurshBoot;boot.ready=true;boot.failed=false;
  if(boot.mode!==null)modeSelect(boot.mode);
