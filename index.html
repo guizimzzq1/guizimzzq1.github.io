@@ -4136,12 +4136,13 @@ function reset(){
  signSlide=false;touch=null;mixamoRunClock=0;mixamoClearAxes();
  if(visibleLook!==chosenLook())applySkin();
  closeCars.length=0;
-strideAt=0;lastTap=-1000;giftCounted=false;wallRecoil=null;elStore('boxNotice').hidden=true;nextCrate=5;trainArc=false;offering=revived=false;airBlend=flightPhase=0;flightBlend=0;hopActive=false;rollRig.rotation.order="XYZ";wasTumbling=false;foldTorso(0);deckDuck=false;signSupport=false;rollRig.position.z=0;clearCrash();trainSupport=false;parkour=false;stopRide(0);boardStatus();extraJump=false;grace=0;lastTap=-1000;wallDir=0;rollRig.rotation.set(0,0,0);rollRig.position.set(0,1,0);pauseBtn.setAttribute('aria-label','Pausar');for(const leg of legs){leg.rotation.z=0;leg.userData.ankle.rotation.x=0}carImpact=false;impactFloor=0;lastChange=performance.now();slow=fast=0;flushRewards();try{prepareCoinAudio()}catch(error){console.warn('Som indisponível',error)}coinPending=false;coinLast=-Infinity;for(const f of flyingCoins)releaseObject(f.g);flyingCoins.length=0;clearTunnel();wasJetActive=false;document.body.classList.add("inRun");document.querySelector("#noCoinBest").textContent="RECORDE "+formatNoCoin(noCoinBest);paused=false;pauseBtn.textContent="Ⅱ";pauseBtn.dataset.paused="false";pauseBtn.setAttribute("aria-label","Pausar");hud.classList.add("playing");for(let o of objects)releaseObject(o.g);objects=[];lane=1;y=vy=slide=score=coins=dist=spawn=0;gap=7;ghost.visible=false;booklet.scale.setScalar(1);booklet.rotation.set(0,0,0);stumble=0;laneVelocity=0;runSeconds=0;previousSafe=1;gait=lean=land=buffer=coyote=dying=0;fastFall=false;grounded=true;reason="";rollRig.rotation.set(0,0,0);rollRig.scale.set(1,1,1);rollRig.position.y=1;for(let i=0;i<2;i++){legs[i].position.y=.05;arms[i].position.y=.67;}player.rotation.set(0,0,0);player.position.set(0,0,0);tiles.forEach((g,i)=>{g.position.z=-i*tileStride;g.visible=true;});landingClearUntil=0;magnet=boots=jet=waveCount=airCoinClock=0;nextPowerTime=10;powerIndex=0;powerHud.style.display="none";opening=(lastOpening+1+Math.floor(trackRandom()*5))%6;lastOpening=opening;nextWave=26+(opening%3)*5+trackRandom()*3;previousSafe=1;
+revivePreload=null;strideAt=0;lastTap=-1000;giftCounted=false;wallRecoil=null;elStore('boxNotice').hidden=true;nextCrate=5;trainArc=false;offering=revived=false;airBlend=flightPhase=0;flightBlend=0;hopActive=false;rollRig.rotation.order="XYZ";wasTumbling=false;foldTorso(0);deckDuck=false;signSupport=false;rollRig.position.z=0;clearCrash();trainSupport=false;parkour=false;stopRide(0);boardStatus();extraJump=false;grace=0;lastTap=-1000;wallDir=0;rollRig.rotation.set(0,0,0);rollRig.position.set(0,1,0);pauseBtn.setAttribute('aria-label','Pausar');for(const leg of legs){leg.rotation.z=0;leg.userData.ankle.rotation.x=0}carImpact=false;impactFloor=0;lastChange=performance.now();slow=fast=0;flushRewards();try{prepareCoinAudio()}catch(error){console.warn('Som indisponível',error)}coinPending=false;coinLast=-Infinity;for(const f of flyingCoins)releaseObject(f.g);flyingCoins.length=0;clearTunnel();wasJetActive=false;document.body.classList.add("inRun");document.querySelector("#noCoinBest").textContent="RECORDE "+formatNoCoin(noCoinBest);paused=false;pauseBtn.textContent="Ⅱ";pauseBtn.dataset.paused="false";pauseBtn.setAttribute("aria-label","Pausar");hud.classList.add("playing");for(let o of objects)releaseObject(o.g);objects=[];lane=1;y=vy=slide=score=coins=dist=spawn=0;gap=7;ghost.visible=false;booklet.scale.setScalar(1);booklet.rotation.set(0,0,0);stumble=0;laneVelocity=0;runSeconds=0;previousSafe=1;gait=lean=land=buffer=coyote=dying=0;fastFall=false;grounded=true;reason="";rollRig.rotation.set(0,0,0);rollRig.scale.set(1,1,1);rollRig.position.y=1;for(let i=0;i<2;i++){legs[i].position.y=.05;arms[i].position.y=.67;}player.rotation.set(0,0,0);player.position.set(0,0,0);tiles.forEach((g,i)=>{g.position.z=-i*tileStride;g.visible=true;});landingClearUntil=0;magnet=boots=jet=waveCount=airCoinClock=0;nextPowerTime=10;powerIndex=0;powerHud.style.display="none";opening=(lastOpening+1+Math.floor(trackRandom()*5))%6;lastOpening=opening;nextWave=26+(opening%3)*5+trackRandom()*3;previousSafe=1;
  elStore('mult').textContent='';elStore('mult').style.display='none';
 fillCourse();running=true;watchState();fpsFrames=0;lastHudFPS=0;sampleCount=sampleCursor=0;hudFPS.textContent="-- FPS";document.body.classList.toggle("noCoinMode",noCoinMode);noCoinStart=noCoinMode?performance.now():null;noCoinStop=null;noCoinLabel.textContent="NO COIN";noCoinTimer.classList.remove("stopped");updateNoCoin(noCoinStart);offset=0;menu.style.display='none';last=performance.now();
  // Audio must never prevent the already prepared race from opening (notably on mobile).
  try{if(music.readyState>0)music.currentTime=0}catch(error){console.warn('Reinício de áudio indisponível',error)}
  try{updateHeartbeat();playMusic()}catch(error){console.warn('Som indisponível',error)}
+ if(!splitChild&&!duel&&navigator.onLine)loadPlaygamaReviveSDK().catch(()=>{});
 }document.querySelector('#play').onclick=()=>{startWithSavedName();};let signSlide=false;
 function beginSlide(){
  slide=.8;deckDuck=ridingBoard();
@@ -4230,7 +4231,19 @@ function playFall(f){
 }
 // Rewarded videos: one shared initialization, bounded loading, no automatic display.
 const PLAYGAMA_CLID='p_dfd85179-dbeb-4720-8efc-44ff72a9fa3e';
-let playgamaReviveSDK;
+let playgamaReviveSDK,revivePreload=null;
+const REVIVE_LOAD_MS=10000;
+function primeReviveVideo(){
+ if(splitChild||duel||revived||!navigator.onLine||revivePreload)return;
+ const pending={time:performance.now(),promise:loadPlaygamaReviveSDK().then(sdk=>sdk.requestOutOfPageAd('rewarded'))};
+ revivePreload=pending;
+ pending.promise.catch(()=>{});
+}
+function takeReviveVideo(){
+ const candidate=revivePreload;revivePreload=null;
+ if(candidate&&performance.now()-candidate.time<12000)return candidate.promise;
+ return loadPlaygamaReviveSDK().then(sdk=>sdk.requestOutOfPageAd('rewarded'));
+}
 function loadPlaygamaReviveSDK(){
  if(splitChild)return Promise.reject(Error('Vídeos indisponíveis no X1'));
  if(playgamaReviveSDK)return playgamaReviveSDK;
@@ -4281,27 +4294,28 @@ function offerContinue(){elStore('boxNotice').hidden=true;
  if(splitChild||duel||revived){finish();return}
  running=false;watchState();offering=true;touch=null;pauseTrack();
  const watch=reviveUI.querySelector('#watchRun'),skip=reviveUI.querySelector('#leaveRun');
- let closed=false,earned=false,started=false,shown=false,timeout,clock,deadline,pgActive=true;
+ let closed=false,earned=false,started=false,shown=false,timeout,clock,hardTimeout,deadline=0,pgActive=true;
  const info=reviveUI.querySelector('p'),dial=elStore('revClock');
  function promptRevive(ready){
   if(closed||started)return;
-  clearTimeout(timeout);clearInterval(clock);
+  clearTimeout(timeout);clearTimeout(hardTimeout);clearInterval(clock);
   reviveUI.querySelector('strong').textContent=noCoinMode?'NO COIN · '+formatNoCoin(runSeconds*1000):Math.floor(score).toLocaleString('pt-BR')+' PONTOS';
   watch.disabled=false;
   watch.textContent=ready?'Assistir e reviver':'Tentar vídeo novamente';
   info.textContent=ready?'Quer assistir a um anúncio para reviver e manter seu resultado? Uma vez por corrida.':'Nenhum vídeo disponível agora. Tente novamente ou encerre para salvar seu resultado.';
   reviveUI.hidden=false;skip.onclick=done;
   if(!ready){
-   dial.textContent='—';watch.onclick=()=>{if(closed||started)return;closed=true;pgActive=false;clearTimeout(timeout);clearInterval(clock);offerContinue()};
+   dial.textContent='—';shown=true;pgActive=false;
+   watch.onclick=()=>{if(closed||started)return;closed=true;pgActive=false;clearTimeout(timeout);clearTimeout(hardTimeout);clearInterval(clock);offerContinue()};
    return
   }
-  deadline=performance.now()+12000;
-  const tick=()=>{const ms=Math.max(0,deadline-performance.now());dial.textContent=Math.ceil(ms/1000);dial.style.setProperty('--left',ms*.03+'deg');if(!ms)done()};
-  tick();clock=setInterval(tick,50);timeout=setTimeout(done,12000);
+  // A ready video remains optional; expiry returns to Retry, not a forced game over.
+  deadline=performance.now()+30000;dial.textContent='✓';
+  timeout=setTimeout(()=>promptRevive(false),30000);
  }
  function done(){
   if(closed)return;
-  closed=true;pgActive=false;clearInterval(clock);offering=false;clearTimeout(timeout);reviveUI.hidden=true;watch.onclick=skip.onclick=null;
+  closed=true;pgActive=false;clearInterval(clock);offering=false;clearTimeout(timeout);clearTimeout(hardTimeout);reviveUI.hidden=true;watch.onclick=skip.onclick=null;
   if(!earned){finish();return}
   revived=true;wallRecoil=null;clearCrash();clearTunnel();jet=flightBlend=0;wasJetActive=false;
   for(const o of objects)releaseObject(o.g);objects.length=0;
@@ -4322,16 +4336,16 @@ function offerContinue(){elStore('boxNotice').hidden=true;
  async function fallbackGoogle(){
   if(closed||started||shown||!pgActive)return;
   pgActive=false;clearTimeout(timeout);
-  if(!navigator.onLine||!await waitGoogleRewardReady()){if(!closed)promptRevive(false);return}
+  if(!navigator.onLine||!await waitGoogleRewardReady(1000)){if(!closed&&!shown)promptRevive(false);return}
   if(closed||started||shown)return;
-  timeout=setTimeout(()=>{if(!shown){shown=true;promptRevive(false)}},8500);
+  timeout=setTimeout(()=>{if(!shown)promptRevive(false)},4000);
  try{window.adBreak({type:'reward',name:'reviver-corrida',
  beforeReward:show=>{
   if(closed||shown)return;shown=true;promptRevive(true);
   watch.onclick=()=>{
    if(closed||started||performance.now()>=deadline)return;clearInterval(clock);clearTimeout(timeout);started=true;reviveUI.hidden=true;
-   timeout=setTimeout(done,180000);
-   try{show()}catch{done()}
+   timeout=setTimeout(done,90000);
+   try{show()}catch{started=false;earned=false;promptRevive(false)}
   }
  },
  beforeAd:()=>{pauseTrack()},
@@ -4342,16 +4356,19 @@ function offerContinue(){elStore('boxNotice').hidden=true;
  if(!navigator.onLine){promptRevive(false);return}
  // Let the player leave immediately while an ad is being prepared.
  reviveUI.querySelector('strong').textContent=noCoinMode?'NO COIN · '+formatNoCoin(runSeconds*1000):Math.floor(score).toLocaleString('pt-BR')+' PONTOS';
- watch.disabled=true;watch.onclick=null;watch.textContent='Carregando anúncio…';
- info.textContent='Procurando um vídeo para reviver. Você pode encerrar a corrida agora.';
- dial.textContent='…';reviveUI.hidden=false;skip.onclick=done;
- timeout=setTimeout(fallbackGoogle,18000);
+ watch.disabled=true;watch.onclick=null;watch.textContent='Buscando vídeo…';
+ info.textContent='Buscando um vídeo disponível. Se não houver, você poderá tentar novamente ou encerrar.';
+ reviveUI.hidden=false;skip.onclick=done;
+ const loadUntil=performance.now()+REVIVE_LOAD_MS;
+ const loadTick=()=>{dial.textContent=Math.ceil(Math.max(0,loadUntil-performance.now())/1000)+'s'};
+ loadTick();clock=setInterval(loadTick,200);
+ // Absolute deadline: SDK/network failure cannot leave the dialog disabled.
+ hardTimeout=setTimeout(()=>{if(!closed&&!started&&!shown)promptRevive(false)},REVIVE_LOAD_MS);
+ timeout=setTimeout(fallbackGoogle,6000);
  (async()=>{
   try{
-   const sdk=await loadPlaygamaReviveSDK();
-   if(!pgActive||closed)return;
-   const ad=await sdk.requestOutOfPageAd('rewarded');
-   if(!pgActive||closed)return;
+   const ad=await takeReviveVideo();
+   if(!pgActive||closed||shown)return;
    const ready=()=>{
     if(!pgActive||closed||shown||started)return;
     shown=true;promptRevive(true);
@@ -4360,14 +4377,14 @@ function offerContinue(){elStore('boxNotice').hidden=true;
      if(ad.state!=='ready'){earned=false;promptRevive(false);return}
      clearInterval(clock);clearTimeout(timeout);started=true;reviveUI.hidden=true;
      // Never grant a revival merely for opening or closing an ad.
-     timeout=setTimeout(()=>{earned=false;done()},180000);
-     try{ad.show()}catch{earned=false;done()}
+     timeout=setTimeout(()=>{earned=false;done()},90000);
+     try{ad.show()}catch{started=false;earned=false;promptRevive(false)}
     };
    };
    ad.addEventListener('ready',ready);
-   ad.addEventListener('empty',()=>{if(!pgActive||closed)return;if(started||shown){earned=false;done()}else fallbackGoogle()});
+   ad.addEventListener('empty',()=>{if(!pgActive||closed)return;if(started){earned=false;done()}else if(shown)promptRevive(false);else fallbackGoogle()});
    ad.addEventListener('rewarded',()=>{if(pgActive&&started&&!closed)earned=true});
-   ad.addEventListener('closed',()=>{if(!pgActive||closed)return;if(started||shown)done();else fallbackGoogle()});
+   ad.addEventListener('closed',()=>{if(!pgActive||closed)return;if(started)done();else if(shown)promptRevive(false);else fallbackGoogle()});
    if(ad.state==='ready')ready();
    else if(ad.state==='empty'||ad.state==='closed')fallbackGoogle();
   }catch{fallbackGoogle()}
@@ -4421,7 +4438,7 @@ const catchDuration=1.88;function end(confirmed=false){
  boardDeath=ridingBoard()||breakAge<4.5;
  if(boardDeath)boardStyle=(boardStyle+1)%2;
  if(ridingBoard())loseDeck(true);else stopRide(0);
- catchPlayer.copy(player.position);ghost.visible?catchStart.copy(ghost.position):catchStart.set(player.position.x+(player.position.x>1?-1:1),player.position.y+.35,2.5);ghost.position.copy(catchStart);ghost.visible=true;booklet.scale.setScalar(1);dying=catchDuration;fallSide=lean<0?-1:1;beginFall();stopNoCoin("FIM DA CORRIDA");flushRewards();pauseTrack();updateHeartbeat();}function finish(){if(splitChild){running=false;splitOut=true;pauseTrack();updateHeartbeat();return}clearCrash();flushRewards();document.body.classList.remove("inRun");const gotSanta=!giftCounted&&reason!=='Corrida encerrada'&&countGift();giftCounted=true;if(!duel)recordRun();hud.classList.remove("playing");if(!noCoinMode&&(!duel||rankIdentity(duel.name)===rankIdentity(hubData.name)))best=Math.max(best,Math.floor(score));recordValue.textContent=best;try{gameStore.setItem('pessoal-1m:'+"subway-best-score",String(best))}catch(e){}stopNoCoin("FIM DA CORRIDA");running=false;watchState();shop();pauseTrack();updateHeartbeat();menu.style.display='grid';document.querySelector('#msg').textContent=noCoinMode?`${reason||'Fim de corrida!'} · ${noCoinTime.textContent}`:`${reason||'Fim de corrida!'} ${Math.floor(score)} pontos · ${coins} moedas`;document.querySelector('#play').textContent='JOGAR NOVAMENTE';if(duel)endDuel();else if(gotSanta)showGift()}function followBook(t){
+ catchPlayer.copy(player.position);ghost.visible?catchStart.copy(ghost.position):catchStart.set(player.position.x+(player.position.x>1?-1:1),player.position.y+.35,2.5);ghost.position.copy(catchStart);ghost.visible=true;booklet.scale.setScalar(1);dying=catchDuration;fallSide=lean<0?-1:1;beginFall();primeReviveVideo();stopNoCoin("FIM DA CORRIDA");flushRewards();pauseTrack();updateHeartbeat();}function finish(){if(splitChild){running=false;splitOut=true;pauseTrack();updateHeartbeat();return}clearCrash();flushRewards();document.body.classList.remove("inRun");const gotSanta=!giftCounted&&reason!=='Corrida encerrada'&&countGift();giftCounted=true;if(!duel)recordRun();hud.classList.remove("playing");if(!noCoinMode&&(!duel||rankIdentity(duel.name)===rankIdentity(hubData.name)))best=Math.max(best,Math.floor(score));recordValue.textContent=best;try{gameStore.setItem('pessoal-1m:'+"subway-best-score",String(best))}catch(e){}stopNoCoin("FIM DA CORRIDA");running=false;watchState();shop();pauseTrack();updateHeartbeat();menu.style.display='grid';document.querySelector('#msg').textContent=noCoinMode?`${reason||'Fim de corrida!'} · ${noCoinTime.textContent}`:`${reason||'Fim de corrida!'} ${Math.floor(score)} pontos · ${coins} moedas`;document.querySelector('#play').textContent='JOGAR NOVAMENTE';if(duel)endDuel();else if(gotSanta)showGift()}function followBook(t){
  const x=player.position.x;
  const side=Math.abs(x)<1.6&&gap<5.3?stumbleSide:x>0?-1:1;
  ghost.position.set(player.position.x+side*1.12,player.position.y+.25+Math.sin(t*.008)*.08,Math.min(2.55,1.35+gap*.22));
